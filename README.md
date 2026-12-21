@@ -9,7 +9,6 @@ in GitHub und nicht in Git LFS.
 
 ### Was Sie vorher brauchen
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Zotero 10](https://www.zotero.org/download/)
 - Einen **lokalen** Ordner, den OneDrive, Nextcloud Desktop oder Dropbox bereits
   synchronisiert. Ein Freigabelink allein reicht nicht aus.
@@ -21,16 +20,35 @@ in GitHub und nicht in Git LFS.
    `Copy-Item .env.example .env` in PowerShell.
 3. Nur die lokale `.env` öffnen und die Werte eintragen. Insbesondere benötigen
    WebDAV-Benutzername und -Passwort sowie `ZOTERO_STORAGE_PATH` einen Wert.
-4. Im Projektordner `quickstart.bat` doppelklicken.
+4. Im Projektordner starten:
+   - **Windows:** `quickstart.bat` doppelklicken.
+   - **macOS / Linux:** im Terminal `./quickstart.sh` ausführen (benötigt
+     [PowerShell 7](https://learn.microsoft.com/de-de/powershell/scripting/install/installing-powershell)
+     für die Oberfläche; das Skript bietet die Installation an).
 5. Warten, bis `Fertig! Alle Dienste laufen.` erscheint. Danach öffnet sich die
    Oberfläche unter [http://localhost:8765](http://localhost:8765).
 
-Der erste Docker-Start darf etwas dauern: Das Windows-Skript wartet bis zu vier
-Minuten auf Docker Desktop und danach bis zu acht Minuten auf WebDAV. Währenddessen
-ist `Container zotero-webdav Creating` normal; auch ein asynchrones Erzeugen des
-Containers wird weiter abgewartet. Nach einem frischen Docker-Desktop-Start
-versucht der Quickstart den Container bis zu drei Mal. Erst wenn die Wartezeit
-abläuft, zeigt das Skript Status und letzte Container-Logs als Fehlerhilfe.
+Docker wird nicht mehr benötigt. Der WebDAV-Server für Zotero ist
+[rclone](https://rclone.org/): Der Quickstart lädt beim ersten Start die
+passende Programmdatei für Windows, macOS oder Linux nach `.tools/rclone/`,
+prüft ihre SHA-256-Prüfsumme und startet sie nur für diesen Rechner
+(`127.0.0.1:8080`, nicht aus dem WLAN erreichbar). Ein bereits installiertes
+`rclone` wird mitbenutzt. Beim ersten Start erzeugt der Quickstart außerdem ein
+zufälliges WebDAV-Passwort in `.env`.
+
+Wer den bisherigen Docker-Container behalten möchte, setzt in `.env`
+`WEBDAV_BACKEND=docker`. Beim Umstieg von Docker auf rclone den alten
+Container einmalig mit `docker compose down` entfernen, sonst belegt er
+weiterhin Port 8080. Die Daten liegen in beiden Fällen im selben Ordner
+(`ZOTERO_STORAGE_PATH`).
+
+### Zugriffsschutz der lokalen Oberfläche
+
+Der lokale Server unter `localhost:8765` beantwortet nur Anfragen der eigenen
+Oberfläche und von `https://datenflix007.github.io`. Anfragen anderer
+Webseiten werden mit 403 abgewiesen, damit keine fremde Seite Projekte ändern
+oder mit dem GitHub-Token Issues anlegen kann. Weitere Origins lassen sich in
+`.env` unter `VAULT_ALLOWED_ORIGINS` (kommagetrennt) freigeben.
 
 ### Lokaler Projekt-Graph
 
@@ -258,7 +276,7 @@ Sammlungen geschieht bewusst nicht automatisch durch den Abgleich.
 
 | Problem                                        | Erste Lösung                                                                                                                      |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `Container zotero-webdav Creating`           | Warten, bis der Quickstart die WebDAV-Prüfung beendet. Bei Ablauf: Docker Desktop öffnen und `quickstart.bat` erneut starten.  |
+| WebDAV-Server startet nicht                    | `webdav.log` ansehen. Häufigste Ursache: Port 8080 ist noch vom alten Docker-Container belegt (`docker compose down`).           |
 | Oberfläche nicht erreichbar                   | `check-status.bat` ausführen; bei Bedarf `start-ui.bat` starten.                                                              |
 | Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → MyLiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
 | Treffer fehlen oder ein Provider meldet Fehler | Provider erneut versuchen oder andere Quelle aktivieren. Ergebnisse und Fehler eines Providers blockieren die übrigen nicht.      |
@@ -289,8 +307,9 @@ node .\tests\zotero-collection-move.tests.mjs
 
 | Bestandteil                             | Aufgabe                                                                          |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
-| `quickstart.ps1` / `quickstart.bat` | Richtet die lokale Konfiguration ein und startet Docker, WebDAV, UI und Monitor. |
-| `docker-compose.yml`                  | Bindet den externen Speicher als WebDAV-Volume ein.                              |
+| `quickstart.ps1` / `quickstart.bat` | Richtet die lokale Konfiguration ein und startet WebDAV (rclone), UI und Monitor. |
+| `quickstart.sh`                       | Dasselbe für macOS und Linux.                                                    |
+| `docker-compose.yml`                  | Optionaler Docker-Weg für WebDAV (`WEBDAV_BACKEND=docker`).                      |
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |

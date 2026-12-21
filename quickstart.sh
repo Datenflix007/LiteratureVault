@@ -24,7 +24,7 @@ load_env() {
     [[ "$key" =~ ^# ]] && continue
     [[ -z "$key" ]] && continue
     case "$key" in
-      GITHUB_USERNAME|GITHUB_EMAIL|GITHUB_TOKEN|WEBDAV_USERNAME|WEBDAV_PASSWORD|WEBDAV_URL|STORAGE_PROVIDER|ZOTERO_STORAGE_PATH|STORAGE_SHARE_URL)
+      GITHUB_USERNAME|GITHUB_EMAIL|GITHUB_TOKEN|WEBDAV_USERNAME|WEBDAV_PASSWORD|WEBDAV_URL|WEBDAV_BACKEND|STORAGE_PROVIDER|ZOTERO_STORAGE_PATH|STORAGE_SHARE_URL)
         export "$key=$value" ;;
     esac
   done < .env
@@ -61,6 +61,9 @@ create_env_file() {
   read -r -p "Optionaler Freigabelink zu diesem Ordner: " share_url_input
   share_url="${share_url_input:-$share_url}"
 
+  # Zufaelliges WebDAV-Passwort statt eines festen Standardwerts
+  webdav_password="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)"
+
   cat > .env <<EOF
 # GitHub Configuration
 GITHUB_USERNAME=$github_user
@@ -70,7 +73,9 @@ GITHUB_TOKEN=$github_token
 # WebDAV Server
 WEBDAV_URL=http://localhost:8080
 WEBDAV_USERNAME=zotero
-WEBDAV_PASSWORD=changeme123
+WEBDAV_PASSWORD=$webdav_password
+# rclone (Standard, ohne Docker) oder docker (alter Container-Weg)
+WEBDAV_BACKEND=rclone
 
 # External attachment storage - synced by the provider desktop app, never Git/LFS
 STORAGE_PROVIDER=$provider
@@ -347,7 +352,7 @@ webdav_container_starting() {
   return 1
 }
 
-start_webdav() {
+start_webdav_docker() {
   step "[6/7] WebDAV Container starten"
 
   local storage_path="${ZOTERO_STORAGE_PATH:-$SCRIPT_DIR/data}"
@@ -399,6 +404,113 @@ start_webdav() {
   "${DOCKER_CMD[@]}" ps --filter "name=zotero-webdav" --format "  {{.Names}} | {{.Status}} | {{.Ports}}" 2>/dev/null || true
   "${DOCKER_CMD[@]}" compose logs --tail 20 2>&1 || true
   fail "WebDAV war nach 8 Minuten nicht bereit. Siehe Container-Status und Logs oben."
+}
+
+# ── WebDAV ohne Docker (rclone) ───────────────────────────────────────
+# Zotero braucht nur einen kleinen WebDAV-Server fuer die Anhaenge. rclone
+# ist eine einzelne Programmdatei fuer Linux, macOS und Windows; Docker
+# Desktop ist dafuer nicht mehr noetig. Mit WEBDAV_BACKEND=docker in .env
+# bleibt der bisherige Container-Weg verfuegbar.
+
+RCLONE_VERSION="v1.68.2"
+RCLONE_BIN=""
+
+rclone_sha256() {
+  case "$1" in
+    linux-amd64) echo "0e6fa18051e67fc600d803a2dcb10ddedb092247fc6eee61be97f64ec080a13c" ;;
+    linux-arm64) echo "c6e9d4cf9c88b279f6ad80cd5675daebc068e404890fa7e191412c1bc7a4ac5f" ;;
+    osx-amd64)   echo "cdc685e16abbf35b6f47c95b2a5b4ad73a73921ff6842e5f4136c8b461756188" ;;
+    osx-arm64)   echo "323f387b32bcf9ddfc3874f01879a0b2689dbd91309beb8c3a4410db04d0c41f" ;;
+  esac
+}
+
+sha256_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+ensure_rclone() {
+  step "[4/7] WebDAV-Server (rclone) pruefen"
+
+  local local_bin="$SCRIPT_DIR/.tools/rclone/rclone"
+  if [ -x "$local_bin" ]; then
+    RCLONE_BIN="$local_bin"
+  elif command -v rclone >/dev/null 2>&1; then
+    RCLONE_BIN="$(command -v rclone)"
+  else
+    local os arch
+    case "$OS" in
+      Darwin) os="osx" ;;
+      Linux)  os="linux" ;;
+      *) fail "Betriebssystem nicht unterstuetzt." ;;
+    esac
+    case "$(uname -m)" in
+      x86_64|amd64)  arch="amd64" ;;
+      arm64|aarch64) arch="arm64" ;;
+      *) fail "Prozessor $(uname -m) nicht unterstuetzt. Bitte rclone manuell installieren: https://rclone.org/install/" ;;
+    esac
+    command -v unzip >/dev/null 2>&1 || fail "unzip fehlt. Bitte installieren (z. B. sudo apt install unzip) und erneut starten."
+
+    local name="rclone-$RCLONE_VERSION-$os-$arch"
+    local tmp
+    tmp="$(mktemp -d)"
+    info "Lade rclone $RCLONE_VERSION ($os/$arch) einmalig von GitHub..."
+    if ! curl -fsSL -o "$tmp/rclone.zip" "https://github.com/rclone/rclone/releases/download/$RCLONE_VERSION/$name.zip"; then
+      rm -rf "$tmp"
+      fail "rclone konnte nicht geladen werden. Internetverbindung pruefen."
+    fi
+    if [ "$(sha256_of "$tmp/rclone.zip")" != "$(rclone_sha256 "$os-$arch")" ]; then
+      rm -rf "$tmp"
+      fail "Pruefsumme von rclone stimmt nicht. Download abgebrochen."
+    fi
+    unzip -q "$tmp/rclone.zip" -d "$tmp"
+    mkdir -p "$SCRIPT_DIR/.tools/rclone"
+    mv "$tmp/$name/rclone" "$local_bin"
+    chmod +x "$local_bin"
+    rm -rf "$tmp"
+    RCLONE_BIN="$local_bin"
+  fi
+
+  "$RCLONE_BIN" version >/dev/null 2>&1 || fail "rclone ist nicht ausfuehrbar: $RCLONE_BIN"
+  ok "rclone bereit ($("$RCLONE_BIN" version | head -1))"
+}
+
+start_webdav_rclone() {
+  step "[5/7] WebDAV-Server starten"
+
+  local storage_path="${ZOTERO_STORAGE_PATH:-$SCRIPT_DIR/data}"
+  if [[ "$storage_path" != /* ]]; then storage_path="$SCRIPT_DIR/$storage_path"; fi
+  export ZOTERO_STORAGE_PATH="$storage_path"
+  mkdir -p "$storage_path/Projekte" "$storage_path/zotero"
+  info "Externer Speicher: $storage_path"
+
+  if webdav_ready; then
+    ok "WebDAV antwortet bereits auf http://localhost:8080"
+    return
+  fi
+  [ -n "${WEBDAV_PASSWORD:-}" ] || fail "WEBDAV_PASSWORD fehlt in .env."
+
+  # Zugangsdaten per Umgebungsvariable, damit das Passwort nicht in der
+  # Prozessliste steht. Nur an 127.0.0.1 gebunden: nicht aus dem WLAN erreichbar.
+  RCLONE_USER="${WEBDAV_USERNAME:-zotero}" RCLONE_PASS="$WEBDAV_PASSWORD" \
+    nohup "$RCLONE_BIN" serve webdav "$storage_path" --addr 127.0.0.1:8080 \
+    > "$SCRIPT_DIR/webdav.log" 2>&1 &
+  local pid=$!
+
+  printf 'Warte auf WebDAV'
+  local deadline=$(( $(date +%s) + 20 ))
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    if webdav_ready; then
+      echo " OK"
+      ok "WebDAV laeuft auf http://localhost:8080 (rclone, PID: $pid)"
+      return
+    fi
+    sleep 1
+    printf '.'
+  done
+  echo ""
+  tail -n 20 "$SCRIPT_DIR/webdav.log" 2>/dev/null || true
+  fail "WebDAV-Server ist nicht gestartet. Siehe webdav.log (laeuft evtl. schon etwas auf Port 8080?)."
 }
 
 # ── Auto-Sync ─────────────────────────────────────────────────────────
@@ -457,9 +569,14 @@ create_env_file
 pull_remote_updates
 ensure_zotero_installed
 ensure_pwsh_installed
-ensure_docker_installed
-start_docker
-start_webdav
+if [ "${WEBDAV_BACKEND:-rclone}" = "docker" ]; then
+  ensure_docker_installed
+  start_docker
+  start_webdav_docker
+else
+  ensure_rclone
+  start_webdav_rclone
+fi
 start_auto_sync
 start_ui
 start_zotero
@@ -467,7 +584,7 @@ start_zotero
 echo ""
 echo "Fertig! Alle Dienste laufen."
 echo ""
-echo "  WebDAV:  http://localhost:8080   Benutzer: zotero   Passwort: changeme123"
+echo "  WebDAV:  http://localhost:8080   Benutzer: ${WEBDAV_USERNAME:-zotero}   Passwort: siehe .env"
 echo "  UI:      http://localhost:8765"
 echo ""
 
@@ -480,7 +597,7 @@ if [ "$FIRST_RUN" = "1" ]; then
   echo "     Methode:   WebDAV"
   echo "     URL:       http://localhost:8080"
   echo "     Benutzer:  zotero"
-  echo "     Passwort:  changeme123"
+  echo "     Passwort:  siehe WEBDAV_PASSWORD in .env"
   echo "     -> 'Server pruefen' klicken"
   echo ""
   read -r -p "Enter druecken wenn Zotero eingerichtet ist..."

@@ -1374,14 +1374,67 @@ function Publish-ProjectTodoIssue {
     return Get-ProjectSummary $project[0]
 }
 
+# ── Zugriffsschutz ──────────────────────────────────────────────────
+# Der Server verwaltet Projekte und kann mit dem GitHub-Token Issues anlegen.
+# Deshalb darf nicht jede im Browser geöffnete Webseite ihn ansprechen:
+# erlaubt sind nur die lokale Oberfläche und ausdrücklich freigegebene
+# Origins (Standard: die gehostete Oberfläche auf GitHub Pages). Zusätzliche
+# Origins lassen sich kommagetrennt in .env unter VAULT_ALLOWED_ORIGINS setzen.
+function Get-AllowedOrigins {
+    $origins = @("http://localhost:$Port", "http://127.0.0.1:$Port", "https://datenflix007.github.io")
+    $configured = "$((Import-EnvFile)['VAULT_ALLOWED_ORIGINS'])"
+    foreach ($entry in ($configured -split ",")) {
+        $value = $entry.Trim().TrimEnd("/")
+        if ($value) { $origins += $value }
+    }
+    return $origins
+}
+$script:AllowedOrigins = Get-AllowedOrigins
+$script:AllowedHosts = @("localhost", "127.0.0.1", "[::1]", "::1")
+
+function Get-AllowedOrigin {
+    param($Request)
+    $origin = "$($Request.Headers['Origin'])".Trim().TrimEnd("/")
+    if ($origin -and $script:AllowedOrigins -contains $origin) { return $origin }
+    return $null
+}
+
+function Test-RequestTrusted {
+    param($Request)
+    # Schutz gegen DNS-Rebinding: nur Anfragen an localhost selbst annehmen.
+    if ($script:AllowedHosts -notcontains $Request.Url.Host.ToLowerInvariant()) { return $false }
+    # Browser senden bei fremden Seiten immer einen Origin-Header mit
+    # (auch "null" aus Sandbox-Frames). Ist er gesetzt, muss er erlaubt sein.
+    if ($Request.Headers['Origin']) { return [bool](Get-AllowedOrigin $Request) }
+    # Ohne Origin: direkter Aufruf, gleiche Seite oder Zotero-Plugin.
+    $site = "$($Request.Headers['Sec-Fetch-Site'])".ToLowerInvariant()
+    if ($site -and $site -ne "same-origin" -and $site -ne "none") { return $false }
+    return $true
+}
+
+function Add-CorsHeaders {
+    param($Context)
+    $origin = Get-AllowedOrigin $Context.Request
+    if (-not $origin) { return }
+    $headers = $Context.Response.Headers
+    $headers.Add("Access-Control-Allow-Origin", $origin)
+    $headers.Add("Vary", "Origin")
+    $headers.Add("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+    $headers.Add("Access-Control-Allow-Headers", "Content-Type")
+    $headers.Add("Access-Control-Max-Age", "600")
+    # Chrome fragt vor Zugriffen einer öffentlichen Seite auf localhost nach
+    # (Private/Local Network Access); der Server muss dem zustimmen.
+    if ($Context.Request.Headers['Access-Control-Request-Private-Network']) {
+        $headers.Add("Access-Control-Allow-Private-Network", "true")
+    }
+}
+
 function Send-Response {
     param($Context, [int]$Status, [string]$Body, [string]$ContentType = "application/json")
     $bytes = [Text.Encoding]::UTF8.GetBytes($Body)
     $Context.Response.StatusCode = $Status
     $Context.Response.ContentType = "$ContentType; charset=utf-8"
-    $Context.Response.Headers.Add("Access-Control-Allow-Origin", "*")
-    $Context.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-    $Context.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
+    Add-CorsHeaders $Context
     $Context.Response.ContentLength64 = $bytes.Length
     $Context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
     $Context.Response.Close()
@@ -1397,7 +1450,7 @@ function Send-Bytes {
     $Context.Response.StatusCode = 200
     $Context.Response.ContentType = $ContentType
     $Context.Response.Headers.Add("Content-Disposition", "attachment; filename=`"$FileName`"")
-    $Context.Response.Headers.Add("Access-Control-Allow-Origin", "*")
+    Add-CorsHeaders $Context
     $Context.Response.ContentLength64 = $Bytes.Length
     $Context.Response.OutputStream.Write($Bytes, 0, $Bytes.Length)
     $Context.Response.Close()
@@ -1966,6 +2019,10 @@ try {
         try {
             $context = $script:listener.GetContext()
             $path = $context.Request.Url.AbsolutePath
+            if (-not (Test-RequestTrusted $context.Request)) {
+                Send-Json $context @{ error = "Zugriff nur von der MyLiteratureVault-Oberfläche erlaubt." } 403
+                continue
+            }
             if ($path.StartsWith("/api/")) { Handle-Api $context $path } else { Serve-File $context $path }
         } catch [System.Net.HttpListenerException] {
             # Ein abgebrochener Browser-Request darf den lokalen Server nicht
