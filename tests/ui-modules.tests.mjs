@@ -10,6 +10,8 @@ const checks = {
     assert.deepEqual(names.splitName("Karl von der Tann"), { firstName: "Karl", lastName: "von der Tann" });
     assert.equal(names.nameSimilarity("Schultze-Naumburg, Paul", "Paul Schultze Naumburg"), 1);
     assert.ok(names.nameSimilarity("Bernhard Schultze-Naumburg", "Paul Schultze-Naumburg") < 0.8);
+    assert.ok(names.nameSimilarity("Schultze-Naumburg, J.", "Paul Schultze-Naumburg") < 0.5);
+    assert.ok(names.nameSimilarity("Schultze-Naumburg, P.", "Paul Schultze-Naumburg") > 0.7);
     assert.ok(names.nameVariants("Müller").some((v) => v.value === "Mueller"));
   },
   "Die Karte mit passendem Geburtsdatum steht oben, abweichende sind markiert"() {

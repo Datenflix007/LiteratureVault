@@ -109,6 +109,9 @@ export function nameSimilarity(left, right) {
   const a = order(left), b = order(right);
   if (!a || !b) return 0;
   if (a === b) return 1;
+  // „J. Müller“ ist nicht Paul Müller: ein abweichender Anfangsbuchstabe zählt dagegen.
+  const given = [left, right].map((v) => fold(splitName(v).firstName).split(" ").filter(Boolean));
+  if (given[0].length && given[1].length && given.some((g) => g.every((n) => n.length === 1)) && !given[0].some((n) => given[1].some((m) => m[0] === n[0]))) return 0.4;
   const as = tokens(left), bs = tokens(right);
   const shared = [...as].filter((t) => bs.has(t)).length;
   const bonus = a.split(" ").pop() === b.split(" ").pop() ? 0.12 : 0;

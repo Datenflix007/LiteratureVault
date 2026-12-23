@@ -57,7 +57,7 @@ function Invoke-ThulbResearchProvider {
     $results = @()
     foreach ($record in @($xml.SelectNodes('//srw:recordData/pica:record', $manager))) {
         $id = @(Get-ThulbPicaValues $record $manager '003@' @('0'))[0]
-        $title = (Get-ThulbPicaValues $record $manager '021A' @('a', 'd') -join ': ')
+        $title = (Get-ThulbPicaValues $record $manager '021A' @('a', 'd') -join ': ') -replace '(^|\s)@', '$1'
         $authors = Get-ThulbPicaPeople $record $manager
         $yearCandidates = @(Get-ThulbPicaValues $record $manager '011@' @('a')) + @(Get-ThulbPicaValues $record $manager '031A' @('j')) + @(Get-ThulbPicaValues $record $manager '033A' @('j'))
         $year = @($yearCandidates | ForEach-Object { if ($_ -match '(1[5-9]|20)\d{2}') { $matches[0] } } | Select-Object -First 1)[0]
