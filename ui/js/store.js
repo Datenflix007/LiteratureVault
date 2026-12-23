@@ -66,7 +66,7 @@ class VaultDocument {
 const documents = new Map();
 export function vaultDocument(scope, name) {
   const key = scope + "/" + name;
-  if (!documents.has(key)) documents.set(key, new VaultDocument(scope, name, { handapparat: () => ({ items: [], persons: [], removed: [] }), text: () => ({}), werke: () => ({ lists: [] }), personen: () => ({ people: [], removed: [] }), vorlagen: () => ({}) }[name], { handapparat: mergeMaterial, personen: mergePeople }[name] || null));
+  if (!documents.has(key)) documents.set(key, new VaultDocument(scope, name, { handapparat: () => ({ items: [], persons: [], removed: [] }), text: () => ({}), werke: () => ({ lists: [] }), personen: () => ({ people: [], removed: [] }), vorlagen: () => ({}), ki: () => ({}) }[name], { handapparat: mergeMaterial, personen: mergePeople }[name] || null));
   return documents.get(key);
 }
 export const openDocuments = () => [...documents.values()].filter((d) => d.dirty || d.running);

@@ -149,13 +149,20 @@ sinnvollen Schritt; der Vorschlag folgt festen Regeln aus dem Projektstand.
 
 1. Unter **Recherche → Literatur** einen Suchbegriff eingeben. Ohne Projekt geht
    das auch auf der Startseite.
-2. Treffer nach Quellen, Literatur und Offen, nach Katalog oder Text filtern.
+2. Oben steht, wie viele Treffer jeder Katalog meldet. Links grenzen Jahr,
+   Einordnung, Art, Sprache, Personen, Schlagwörter und Zugang ein.
 3. **Übernehmen** legt den Titel in den Handapparat, ein Klick auf den Titel
    zeigt alle Angaben.
 
 Mehrere Kataloge werden gleichzeitig gefragt, die schnellen zuerst, und Treffer
 erscheinen laufend. Gleiche
 Titel aus mehreren Katalogen werden zusammengelegt.
+
+Geladen werden je Katalog zunächst 25 Titel, die Zahl neben dem Namen nennt alle
+Treffer dort. Crossref, Harvard, lobid, SBN und Zenodo verlangen nicht alle
+Suchwörter; ihre Zahl ist mit „rund“ markiert und fehlt in der Summe. Mehrere
+Werte einer Facette gelten als ODER, verschiedene Facetten als UND. Mit
+gedrückter Umschalttaste wird aus zwei Jahresbalken ein Zeitraum.
 
 Unter dem Suchfeld steht, wo gesucht wird: **Empfohlen**, **Region**,
 **Deutschsprachig**, **International**, **Aufsätze**, **Alte Drucke** oder
@@ -178,6 +185,30 @@ JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
 Suchwörtern im Browser.
 
 ![Literatursuche mit Auswahl der Kataloge](docs/screenshots/recherche-auswahl.jpg)
+
+### KI-Unterstützung
+
+Freiwillig und nur auf Klick. **Einrichten** steht über der Trefferliste und
+unter **Einstellungen → KI-Unterstützung**.
+
+| Anbieter | Zugang |
+| --- | --- |
+| Claude, ChatGPT, Mistral | eigener API-Schlüssel, getrennt vom Abo abgerechnet |
+| Academic Cloud (GWDG) | für Hochschulen, Schlüssel auf Antrag |
+| Ollama, LM Studio | Modell auf diesem Rechner, nichts verlässt ihn |
+| andere | jede OpenAI-kompatible Adresse |
+
+Bei den Treffern gibt es einen Überblick, eine Leseempfehlung und bessere
+Suchwörter. Grundlage sind die 30 passendsten Titel nach den gesetzten Filtern.
+Im Überblick des Projekts nennt die **KI-Einschätzung** Lücken und nächste
+Schritte, die sich als Aufgabe übernehmen lassen.
+
+Nummern in der Antwort führen zum Titel; Nummern, die es in der Liste nicht
+gibt, sind durchgestrichen. Ob ein Beleg inhaltlich stimmt, prüft das Programm
+nicht. Das Modell kennt nur Titelangaben und Zusammenfassungen, keine Volltexte.
+
+Ohne Schlüssel: Das Menü daneben kopiert den fertigen Auftrag zum Einfügen in
+Claude, ChatGPT oder Le Chat.
 
 ### Archivalien und Bilder zu einem Thema
 
@@ -297,6 +328,11 @@ Zotero-Referenz in die passende Untersammlung. Der Eintrag, seine Metadaten und
 seine Anhänge werden dabei nicht kopiert oder gelöscht.
 
 ### Relevanzscore: Formel und Grenzen
+
+Die Trefferliste ist nach **Passung zur Suche** sortiert: BM25F über alle
+geladenen Titel, gewichtet nach Titel (3), Personen (2), Schlagwörtern (1,5),
+Zusammenfassung (0,8) und Reihe (0,6). Der beste Treffer hat 100. Der folgende
+Score misst dagegen die **Passung zum Projekt** und ist als Sortierung wählbar.
 
 Der Relevanzscore ist ein deterministischer Wert zwischen 0 und 100 und **keine
 statistische Trefferwahrscheinlichkeit**. Er verwendet ausschließlich direkte,
@@ -542,6 +578,11 @@ Laufzeitprotokolle, den lokalen Fallback `data/` und die
 generierte XPI-Datei. Zotero-Anhänge, private Forschungsprojektdateien und
 lokale Zugänge gehören ausschließlich in den externen, synchronisierten
 Speicher.
+
+An ein Sprachmodell gehen nur nach einem Klick: Suchwörter, Forschungsfrage,
+These, Konzept, Gliederung, offene Aufgaben und Titelangaben, je nach Auftrag.
+Notizen und der Text im Schreibbereich werden nicht gesendet. Schlüssel stehen
+in `.env` und gehen nur an die Adresse des jeweiligen Anbieters.
 
 ## Lizenz und Zitieren
 

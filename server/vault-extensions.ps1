@@ -118,7 +118,7 @@ function Start-VaultResearch {
 # Handapparat, Text und Werkverzeichnis liegen als eigene JSON-Dateien im
 # synchronisierten Ordner. Der Inhalt wird unverändert gespeichert. Die Revision
 # verhindert, dass ein zweites Fenster oder Gerät einen neueren Stand überschreibt.
-$script:VaultDocumentNames = @('handapparat', 'text', 'werke', 'personen', 'vorlagen')
+$script:VaultDocumentNames = @('handapparat', 'text', 'werke', 'personen', 'vorlagen', 'ki')
 
 function Get-VaultDocumentFolder {
     param([string]$Scope)
@@ -283,6 +283,126 @@ function Get-ScoredResults {
     return @(Merge-NormalizedResearchResults @($results) | Where-Object { Test-ResearchResultFilter $_ $request } | ForEach-Object { Add-ResearchClassification (Add-ResearchRelevance $_ $project $request) $project })
 }
 
+# --- Sprachmodelle ---------------------------------------------------------
+# Anbieter und feste Adressen. Der Browser kann keine Adresse vorgeben, nur die
+# Einstellungen: ein Schlüssel geht damit nie an einen anderen Host.
+$script:AiProviders = [ordered]@{
+    anthropic = @{ name = 'Claude (Anthropic)'; style = 'anthropic'; base = 'https://api.anthropic.com/v1'; key = 'ANTHROPIC_API_KEY' }
+    openai = @{ name = 'ChatGPT (OpenAI)'; style = 'openai'; base = 'https://api.openai.com/v1'; key = 'OPENAI_API_KEY' }
+    mistral = @{ name = 'Mistral'; style = 'openai'; base = 'https://api.mistral.ai/v1'; key = 'MISTRAL_API_KEY' }
+    academiccloud = @{ name = 'Academic Cloud (GWDG)'; style = 'openai'; base = 'https://chat-ai.academiccloud.de/v1'; key = 'ACADEMICCLOUD_API_KEY' }
+    ollama = @{ name = 'Ollama'; style = 'ollama'; base = 'http://127.0.0.1:11434'; url = 'OLLAMA_URL' }
+    eigener = @{ name = 'Eigener Anbieter'; style = 'openai'; base = 'http://127.0.0.1:1234/v1'; key = 'AI_API_KEY'; keyOptional = $true; url = 'AI_BASE_URL' }
+}
+
+function Test-LocalAddress {
+    param([Uri]$Uri)
+    return $Uri.IsLoopback -or $Uri.Host -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$'
+}
+
+# Unverschlüsselt nur auf dem eigenen Rechner oder im eigenen Netz.
+function Get-AiAddress {
+    param([string]$Url)
+    $uri = $null
+    if (-not [Uri]::TryCreate($Url.Trim().TrimEnd('/'), [UriKind]::Absolute, [ref]$uri) -or $uri.UserInfo -or $uri.Query -or $uri.Fragment) { throw 'Die Adresse des Sprachmodells ist ungültig.' }
+    if ($uri.Scheme -ne 'https' -and -not ($uri.Scheme -eq 'http' -and (Test-LocalAddress $uri))) { throw 'Außerhalb des eigenen Netzes muss die Adresse mit https beginnen.' }
+    return $uri.AbsoluteUri.TrimEnd('/')
+}
+
+function Get-AiSettings {
+    $env = Import-EnvFile
+    $id = "$($env['AI_PROVIDER'])".Trim()
+    if (-not $script:AiProviders.Contains($id)) { $id = '' }
+    $providers = @(foreach ($key in $script:AiProviders.Keys) {
+        $p = $script:AiProviders[$key]
+        $base = if ($p.url -and "$($env[$p.url])".Trim()) { "$($env[$p.url])".Trim() } else { $p.base }
+        $isLocal = $false; try { $isLocal = Test-LocalAddress ([Uri]$base) } catch { }
+        [PSCustomObject]@{ id = $key; name = $p.name; needsKey = [bool]($p.key -and -not $p.keyOptional); takesKey = [bool]$p.key; keySet = [bool]($p.key -and "$($env[$p.key])".Trim()); takesUrl = [bool]$p.url; url = if ($p.url) { $base } else { '' }; local = $isLocal }
+    })
+    $current = $providers | Where-Object { $_.id -eq $id } | Select-Object -First 1
+    $model = "$($env['AI_MODEL'])".Trim()
+    return [PSCustomObject]@{ provider = $id; model = $model; ready = [bool]($current -and $model -and ($current.keySet -or -not $current.needsKey)); providers = $providers }
+}
+
+function Set-AiSettings {
+    param($Body)
+    $env = Import-EnvFile
+    $id = "$(Get-BodyValue $Body 'provider')".Trim()
+    if ($id -and -not $script:AiProviders.Contains($id)) { throw 'Unbekannter Anbieter.' }
+    # Zeilenumbrüche würden in der .env weitere Einträge anlegen.
+    $line = { param($value) ("$value" -replace '[\r\n\x00]', '').Trim() }
+    if ($id -ne "$($env['AI_PROVIDER'])") { $env['AI_MODEL'] = '' }
+    $env['AI_PROVIDER'] = $id
+    if ($id) {
+        $p = $script:AiProviders[$id]
+        if ($p.url -and (Test-BodyProperty $Body 'url')) {
+            $given = & $line (Get-BodyValue $Body 'url')
+            $next = if ($given) { Get-AiAddress $given } else { '' }
+            $before = "$($env[$p.url])"
+            # Neue Adresse, alter Schlüssel: der gehört dem bisherigen Host.
+            if ($p.key -and $before -and $next -ne $before) { $env[$p.key] = '' }
+            $env[$p.url] = $next
+        }
+        $key = & $line (Get-BodyValue $Body 'key')
+        if ($p.key -and $key) { $env[$p.key] = $key }
+        if ($p.key -and [bool](Get-BodyValue $Body 'forget' $false)) { $env[$p.key] = '' }
+        if (Test-BodyProperty $Body 'model') { $env['AI_MODEL'] = & $line (Get-BodyValue $Body 'model') }
+    }
+    Save-EnvFile $env
+    return Get-AiSettings
+}
+
+function New-AiPlan {
+    param([string]$Task, $Body)
+    $env = Import-EnvFile
+    $id = "$($env['AI_PROVIDER'])".Trim()
+    if (-not $script:AiProviders.Contains($id)) { throw 'Es ist noch kein Sprachmodell eingerichtet.' }
+    $p = $script:AiProviders[$id]
+    $base = Get-AiAddress $(if ($p.url -and "$($env[$p.url])".Trim()) { "$($env[$p.url])" } else { $p.base })
+    $key = if ($p.key) { "$($env[$p.key])".Trim() } else { '' }
+    if ($p.key -and -not $p.keyOptional -and -not $key) { throw "Für $($p.name) fehlt der Schlüssel." }
+    $headers = @{ 'User-Agent' = 'LiteratureVault/0.7' }
+    if ($p.style -eq 'anthropic') { $headers['x-api-key'] = $key; $headers['anthropic-version'] = '2023-06-01' } elseif ($key) { $headers['Authorization'] = "Bearer $key" }
+    $isLocal = Test-LocalAddress ([Uri]$base)
+    $plan = @{ task = $Task; name = $p.name; style = $p.style; headers = $headers; secrets = @($key); shown = $base; local = $isLocal; method = 'GET'; body = ''; model = ''; timeout = 25 }
+    if ($Task -eq 'models') {
+        $plan.url = if ($p.style -eq 'ollama') { "$base/api/tags" } elseif ($p.style -eq 'anthropic') { "$base/models?limit=100" } else { "$base/models" }
+        return $plan
+    }
+    $model = "$($env['AI_MODEL'])".Trim()
+    if (-not $model) { throw 'Es ist noch kein Modell gewählt.' }
+    $system = "$(Get-BodyValue $Body 'system')"
+    $prompt = "$(Get-BodyValue $Body 'prompt')"
+    if (-not $prompt.Trim()) { throw 'Die Anfrage ist leer.' }
+    if ($system.Length + $prompt.Length -gt 200000) { throw 'Die Anfrage ist zu lang.' }
+    $user = @{ role = 'user'; content = $prompt }
+    $data = if ($p.style -eq 'anthropic') { @{ model = $model; max_tokens = 8000; system = $system; messages = @($user) } }
+        elseif ($p.style -eq 'ollama') { @{ model = $model; stream = $false; options = @{ num_ctx = 16384 }; messages = @(@{ role = 'system'; content = $system }, $user) } }
+        else { @{ model = $model; messages = @(@{ role = 'system'; content = $system }, $user) } }
+    $plan.model = $model
+    $plan.method = 'POST'
+    $plan.body = ConvertTo-Json -InputObject $data -Depth 8 -Compress
+    $plan.url = if ($p.style -eq 'anthropic') { "$base/messages" } elseif ($p.style -eq 'ollama') { "$base/api/chat" } else { "$base/chat/completions" }
+    # Lokale Modelle laden beim ersten Aufruf mehrere Gigabyte.
+    $plan.timeout = if ($isLocal) { 600 } else { 180 }
+    return $plan
+}
+
+$script:AiPool = $null
+function Start-VaultAi {
+    param($Context, [hashtable]$Plan)
+    if (-not $script:AiPool) {
+        $script:AiPool = [runspacefactory]::CreateRunspacePool(1, 3)
+        $script:AiPool.Open()
+        $script:AiWorker = Get-Content -LiteralPath (Join-Path (Join-Path $ScriptDir 'server') 'ki-worker.ps1') -Raw -Encoding UTF8
+    }
+    Add-CorsHeaders $Context
+    $shell = [powershell]::Create()
+    $shell.RunspacePool = $script:AiPool
+    [void]$shell.AddScript($script:AiWorker).AddArgument($Context).AddArgument($Plan)
+    $script:FetchJobs.Add([PSCustomObject]@{ shell = $shell; handle = $shell.BeginInvoke() })
+}
+
 function Invoke-VaultExtension {
     param($Context, [string]$Path, [string]$Method)
     if ($Path -eq '/api/fetch' -and $Method -eq 'POST') {
@@ -293,6 +413,10 @@ function Invoke-VaultExtension {
         Handle-VaultDocument $Context $Method $matches[1] $matches[2] "$($matches[3])"
         return $true
     }
+    if ($Path -eq '/api/ki' -and $Method -eq 'GET') { Send-Json $Context (Get-AiSettings); return $true }
+    if ($Path -eq '/api/ki' -and $Method -eq 'POST') { Send-Json $Context (Set-AiSettings (Read-JsonBody $Context.Request)); return $true }
+    if ($Path -eq '/api/ki/modelle' -and $Method -eq 'GET') { Start-VaultAi $Context (New-AiPlan 'models' $null); return $true }
+    if ($Path -eq '/api/ki/antwort' -and $Method -eq 'POST') { Start-VaultAi $Context (New-AiPlan 'answer' (Read-JsonBody $Context.Request)); return $true }
     if ($Path -eq '/api/recherche/bewerten' -and $Method -eq 'POST') {
         Send-Json $Context @{ results = @(Get-ScoredResults (Read-JsonBody $Context.Request)) }
         return $true

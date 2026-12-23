@@ -4,6 +4,9 @@ import { api } from "./net.js";
 import { loadMaterial, patchProject, projectById, state, vaultDocument } from "./store.js";
 import { archiveGroupOf, archiveGroups, archiveSources, archiveSpaces, linkedArchives, requestLetters } from "./archives.js";
 import { clean, emptyPerson, fold, fullName, nameVariants, splitName, surnames } from "./names.js";
+import { filterHits, excerpt, highlight, queryTerms, rankHits } from "./ranking.js";
+import { activeHtml, facetsHtml, toggleFacet, totalsHtml } from "./overview.js";
+import { aiPanel } from "./ki.js";
 import { dedupe, findAuthors, typeNames, workSources, worksCsv } from "./works.js";
 import { collectJournal, journalFromFiles, knownJournals, natural, readJournalInput, register, searchThulbJournals } from "./journals.js";
 import { indexMaterial, searchSuggestions } from "./smart.js";
@@ -60,7 +63,7 @@ export function mergeHits(old, fresh) {
 
 function literature(root, context, preset) {
   const { projectId, project } = context;
-  const s = remember(projectId, "literatur", () => ({ request: null, response: null, filter: "", group: "", provider: "", sort: "relevance", busy: false, shown: 60, run: 0, waiting: new Set(), stop: null }));
+  const s = remember(projectId, "literatur", () => ({ request: null, response: null, filter: "", facets: {}, more: new Set(), counts: new Map(), sort: "relevance", busy: false, shown: 40, run: 0, waiting: new Set(), stop: null }));
   const r = s.request || {};
   root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="query" type="search" value="' + esc(preset || r.query || "") + '" placeholder="Thema, Titel, Name oder DOI" aria-label="Suchbegriffe" autocomplete="off"><button class="btn" type="submit">Suchen</button></div><div data-catalogs></div><div class="search-under"><details class="inline-details"><summary>Genauer suchen</summary><div class="grid-4">' + field("Titel", "title", r.title) + field("Autor:in", "author", r.author) + field("Jahr von", "fromYear", r.fromYear, 'inputmode="numeric"') + field("bis", "toYear", r.toYear, 'inputmode="numeric"') + field("Schlagwort", "keywords", r.keywords) + field("ISBN", "isbn", r.isbn) + field("Sprache", "language", r.language, 'placeholder="de, en"') + "</div></details></div></form>" + '<div class="chips" data-chips></div><div class="results" aria-live="polite"></div>';
   const form = $("form", root), out = $(".results", root), chips = $("[data-chips]", root);
@@ -81,10 +84,10 @@ function literature(root, context, preset) {
     const signal = s.stop.signal, mine = (s.run += 1);
     s.request = request; s.busy = true; s.waiting = new Set(list.map((c) => c.id)); s.total = list.length;
     s.response = more ? { ...s.response, errors: [], hasMore: false } : { results: [], errors: [], hasMore: false };
-    if (!more) Object.assign(s, { filter: "", group: "", provider: "", shown: 60 });
+    if (!more) { Object.assign(s, { filter: "", facets: {}, shown: 40, counts: new Map(), allCatalogs: false }); ai.reset(); }
     draw();
-    const done = (id, { total = 0, n = 0, error } = {}) => { if (mine !== s.run) return; s.waiting.delete(id); if (error) s.response.errors.push({ provider: id, message: error }); else if (total > request.offset + n) s.response.hasMore = true; };
-    const add = (hits) => { if (mine !== s.run) return; s.response.results = mergeHits(s.response.results, hits).sort((a, b) => (b.relevance?.score || 0) - (a.relevance?.score || 0)); current().redraw(); };
+    const done = (id, { total = 0, n = 0, error } = {}) => { if (mine !== s.run) return; s.waiting.delete(id); const before = s.counts.get(id); s.counts.set(id, error ? { ...before, error: before ? undefined : error } : { total, n: (before?.n || 0) + (n || 0) }); if (error) s.response.errors.push({ provider: id, message: error }); else if (total > request.offset + n) s.response.hasMore = true; };
+    const add = (hits) => { if (mine !== s.run) return; s.response.results = rankHits(mergeHits(s.response.results, hits), s.request); current().redraw(); };
     let buffer = [], scoring = Promise.resolve();
     // Relevanz und Einordnung rechnet der Server, gebündelt statt je Katalog.
     const score = () => { scoring = scoring.then(async () => { const part = buffer; buffer = []; if (!part.length || mine !== s.run) return; const r = await api("/api/recherche/bewerten", { method: "POST", body: { projekt: projectId || "", request: { ...request, limit: 100 }, results: part }, signal }); add(r.results); }).catch((error) => { if (error.name !== "AbortError") fail(error); }); return scoring; };
@@ -103,34 +106,39 @@ function literature(root, context, preset) {
   // Nach einem Reiterwechsel zeichnet die neue Ansicht, nicht die alte.
   s.view = context; const current = () => s.view;
 
+  const tools = { typeOf, typeNames };
+  const orders = { relevance: "Passung zur Suche", ...(projectId ? { project: "Passung zum Projekt" } : {}), "year-desc": "Jahr, neueste zuerst", "year-asc": "Jahr, älteste zuerst", title: "Titel" };
+  const sorters = { relevance: (a, b) => (b.match?.score || 0) - (a.match?.score || 0), project: (a, b) => (b.relevance?.score || 0) - (a.relevance?.score || 0) || (b.match?.score || 0) - (a.match?.score || 0), "year-desc": (a, b) => (b.publicationYear || 0) - (a.publicationYear || 0), "year-asc": (a, b) => (a.publicationYear || 9999) - (b.publicationYear || 9999), title: (a, b) => a.title.localeCompare(b.title, "de") };
+  const visible = () => { const q = fold(s.filter); return filterHits(s.response.results, s.facets, tools).filter((x) => !q || fold(x.title + " " + (x.authors || []).join(" ")).includes(q)).sort(sorters[s.sort] || sorters.relevance); };
+  const marked = (text, terms) => highlight(text, terms).map(([part, hit]) => (hit ? "<mark>" + esc(part) + "</mark>" : esc(part))).join("");
+  const ai = aiPanel({ projectId, project, request: () => s.request, hits: () => visible(), search: (q) => { form.elements.query.value = q; form.requestSubmit(); }, show: (id) => {
+    const all = visible(), at = all.findIndex((x) => x.resultId === id); if (at < 0) { s.filter = ""; s.facets = {}; } if (at >= s.shown) s.shown = at + 10; draw();
+    const row = $('[data-id="' + id + '"]', out); row?.scrollIntoView({ block: "center" }); row?.classList.add("pointed"); setTimeout(() => row?.classList.remove("pointed"), 2500);
+  } });
+
   const draw = context.redraw = () => {
     if (!s.response) { out.innerHTML = projectId ? "" : '<p class="soft">Ohne Projekt landen übernommene Titel auf der Merkliste. Von dort lassen sie sich später zuordnen.</p>'; return; }
-    const all = s.response.results, q = s.filter.toLowerCase();
-    const category = (x) => x.classification?.category || "unclear";
-    const providers = [...new Set(all.flatMap((x) => x.providers || [x.provider]))].sort();
-    const names = Object.fromEntries(allCatalogs().map((p) => [p.id, p.name])), found = (p) => all.filter((x) => (x.providers || [x.provider]).includes(p)).length;
-    let shown = all.filter((x) => (!q || (x.title + " " + (x.authors || []).join(" ")).toLowerCase().includes(q)) && (!s.group || category(x) === s.group) && (!s.provider || (x.providers || [x.provider]).includes(s.provider)));
-    const by = { "year-desc": (a, b) => (b.publicationYear || 0) - (a.publicationYear || 0), "year-asc": (a, b) => (a.publicationYear || 9999) - (b.publicationYear || 9999), title: (a, b) => a.title.localeCompare(b.title, "de") }[s.sort];
-    if (by) shown = [...shown].sort(by);
-    const n = (g) => all.filter((x) => category(x) === g).length;
-    const errors = s.response.errors || [];
-    const focused = document.activeElement?.name === "filter" ? document.activeElement.selectionStart : null;
+    const all = s.response.results, category = (x) => x.classification?.category || "unclear";
+    const names = Object.fromEntries(allCatalogs().map((p) => [p.id, p.name])), terms = queryTerms(s.request), errors = s.response.errors || [];
     const running = s.busy ? '<div class="progress" role="status"><span>' + (s.total - s.waiting.size) + " von " + s.total + " Katalogen haben geantwortet" + (s.waiting.size && s.waiting.size < 5 ? ", es fehlen " + esc([...s.waiting].map((id) => names[id] || id).join(", ")) : "") + '</span><i><b style="width:' + (100 * (s.total - s.waiting.size)) / s.total + '%"></b></i><button type="button" class="link" data-stop>Anhalten</button></div>' : "";
     if (s.busy && !all.length) { out.innerHTML = running; return; }
-    out.innerHTML = running + '<div class="toolbar"><input name="filter" type="search" value="' + esc(s.filter) + '" placeholder="In den Treffern filtern" aria-label="Treffer filtern">' +
-      (projectId ? '<div class="mini-tabs" role="group" aria-label="Einordnung">' + [["", "Alle " + all.length], ["source", "Quellen " + n("source")], ["literature", "Literatur " + n("literature")], ["unclear", "Offen " + n("unclear")]].map(([k, v]) => '<button type="button" data-group="' + k + '" aria-pressed="' + (s.group === k) + '">' + v + "</button>").join("") + "</div>" : "") +
-      '<label class="inline">Katalog <select data-provider><option value="">alle</option>' + providers.map((p) => '<option value="' + esc(p) + '"' + (s.provider === p ? " selected" : "") + ">" + esc(names[p] || p) + " (" + found(p) + ")</option>").join("") + '</select></label><label class="inline">Sortiert nach <select data-sort>' + Object.entries({ relevance: "Relevanz", "year-desc": "Jahr, neueste zuerst", "year-asc": "Jahr, älteste zuerst", title: "Titel" }).map(([k, v]) => '<option value="' + k + '"' + (s.sort === k ? " selected" : "") + ">" + v + "</option>").join("") + '</select></label><button type="button" class="icon-btn" data-more-actions aria-label="Weitere Aktionen">' + icon("more") + "</button></div>" +
-      (errors.length ? '<p class="note-line">' + icon("warn") + (errors.length === 1 ? "Ein Katalog hat" : errors.length + " Kataloge haben") + " nicht geantwortet: " + esc(errors.map((e) => names[e.provider] || e.provider).join(", ")) + '. <button type="button" class="link" data-errors>Einzelheiten</button></p>' : "") +
-      (shown.length ? shown.slice(0, s.shown).map((x) => {
-        const known = context.known(toItem(x)), score = x.relevance?.score;
-        return '<article class="hit ' + category(x) + '" data-id="' + x.resultId + '"><div class="hit-main"><button type="button" class="work-link" data-detail>' + esc(x.title) + "</button><p>" + esc([(x.authors || []).slice(0, 4).map((n) => clean(n).replace(/[,;]+$/, "")).join("; ") + ((x.authors || []).length > 4 ? " u. a." : ""), x.publicationTitle, x.publicationYear].filter(Boolean).join(", ")) + '</p><p class="hit-meta">' + (score ? '<span class="meter" title="' + esc(x.relevance.label + ". Gemeinsame Begriffe: " + ((x.relevance.matchedTerms || []).join(", ") || "keine")) + '"><i style="width:' + Math.min(100, score) + '%"></i></span>' : "") + "<span>" + esc((x.providers || [x.provider]).map((p) => names[p] || p).join(", ")) + "</span>" + (x.openAccessStatus === "open" ? '<span class="open-access">frei zugänglich</span>' : "") + "</p></div>" +
+    const focus = document.activeElement, inside = out.contains(focus), cursor = inside && focus.name === "filter" ? focus.selectionStart : null, again = inside && focus.dataset.facet && !("drop" in focus.dataset) ? '[data-facet="' + focus.dataset.facet + '"][data-value="' + CSS.escape(focus.dataset.value) + '"]' : inside && focus.dataset.years ? '[data-years="' + focus.dataset.years + '"]' : inside && focus.dataset.moreValues ? '[data-more-values="' + focus.dataset.moreValues + '"]' : "";
+    const shown = visible(), page = shown.slice(0, s.shown);
+    const missed = errors.length ? '<p class="note-line">' + icon("warn") + (errors.length === 1 ? "Ein Katalog hat" : errors.length + " Kataloge haben") + " nicht geantwortet: " + esc(errors.slice(0, 4).map((e) => names[e.provider] || e.provider).join(", ")) + (errors.length > 4 ? " und " + (errors.length - 4) + " weitere" : "") + '. <button type="button" class="link" data-errors>Einzelheiten</button></p>' : "";
+    const elsewhereHtml = '<details class="inline-details elsewhere"><summary>Auch hier suchen</summary><div class="chips">' + elsewhere.map(([name, link]) => '<a class="chip" target="_blank" rel="noreferrer" href="' + href(link(plainQuery(s.request))) + '">' + esc(name) + "</a>").join("") + "</div></details>";
+    if (!all.length) { out.innerHTML = running + missed + '<p class="soft">Keine Treffer. Weniger oder allgemeinere Begriffe helfen oft weiter.</p>' + elsewhereHtml; return; }
+    out.innerHTML = running + totalsHtml(s, names, s.facets) + missed + '<div data-ai></div><div class="found"><aside class="facets' + (s.facetsOpen ? " open" : "") + '" aria-label="Treffer eingrenzen">' + facetsHtml(s, tools, projectId) + '</aside><div class="found-list"><div class="toolbar"><button type="button" class="btn plain facets-toggle" data-facets-toggle aria-expanded="' + Boolean(s.facetsOpen) + '">Eingrenzen</button><input name="filter" type="search" value="' + esc(s.filter) + '" placeholder="In den Treffern filtern" aria-label="Treffer filtern"><label class="inline">Sortiert nach <select data-sort>' + Object.entries(orders).map(([k, v]) => '<option value="' + k + '"' + (s.sort === k ? " selected" : "") + ">" + v + "</option>").join("") + '</select></label><button type="button" class="icon-btn" data-more-actions aria-label="Weitere Aktionen">' + icon("more") + "</button></div>" + activeHtml(s, tools, names) +
+      (shown.length ? '<p class="range">' + (page.length < shown.length ? "1 bis " + page.length + " von " : "") + count(shown.length, "Titel", page.length < shown.length ? "Titeln" : "Titel") + "</p>" : "") +
+      (shown.length ? page.map((x) => {
+        const known = context.known(toItem(x)), m = x.match, text = excerpt(x.abstract, terms), from = x.providers || [x.provider];
+        return '<article class="hit ' + category(x) + '" data-id="' + x.resultId + '"><div class="hit-main"><button type="button" class="work-link" data-detail>' + marked(x.title, terms) + "</button><p>" + marked([(x.authors || []).slice(0, 4).map((n) => clean(n).replace(/[,;]+$/, "")).join("; ") + ((x.authors || []).length > 4 ? " u. a." : ""), x.publicationTitle, x.publicationYear].filter(Boolean).join(", "), terms) + "</p>" + (text ? '<p class="hit-text">' + marked(text, terms) + "</p>" : "") + '<p class="hit-meta">' + (m ? '<span class="meter" title="' + esc("Passung zur Suche: " + m.score + " von 100, gemessen am besten Treffer." + (m.missing.length ? " Nicht gefunden: " + m.missing.join(", ") : "")) + '"><i style="width:' + m.score + '%"></i></span>' : "") + '<span title="' + esc(from.map((p) => names[p] || p).join(", ")) + '">' + esc(from.slice(0, 3).map((p) => names[p] || p).join(", ")) + (from.length > 3 ? " und " + (from.length - 3) + " weitere" : "") + "</span>" + (x.openAccessStatus === "open" ? '<span class="open-access">frei zugänglich</span>' : "") + "</p></div>" +
           (projectId ? '<div class="sort-as" role="group" aria-label="Einordnen als"><button type="button" data-as="source" aria-pressed="' + (category(x) === "source") + '">Quelle</button><button type="button" data-as="literature" aria-pressed="' + (category(x) === "literature") + '">Literatur</button></div>' : "") +
           '<div class="hit-actions">' + takeButton(known, "data-take") + (x.sourceUrl || x.fulltextUrl ? '<a class="icon-btn" target="_blank" rel="noreferrer" href="' + href(x.fulltextUrl || x.sourceUrl) + '" aria-label="Original öffnen" title="Original öffnen">' + icon("open") + "</a>" : "") + "</div></article>";
-      }).join("") : '<p class="soft">' + (all.length ? "Kein Treffer passt zu den Filtern." : "Keine Treffer. Weniger oder allgemeinere Begriffe helfen oft weiter.") + "</p>") +
+      }).join("") : '<p class="soft">Kein Treffer passt zu den Filtern. <button type="button" class="link" data-clear>Alle Filter lösen</button></p>') +
       (shown.length > s.shown ? '<div class="btn-row center"><button type="button" class="btn plain" data-show>' + (shown.length - s.shown) + " weitere anzeigen</button></div>" : "") +
-      (s.response.hasMore && !s.busy && shown.length <= s.shown ? '<div class="btn-row center"><button type="button" class="btn plain" data-next>Mehr aus den Katalogen laden</button></div>' : "") +
-      '<details class="inline-details elsewhere"><summary>Auch hier suchen</summary><div class="chips">' + elsewhere.map(([name, link]) => '<a class="chip" target="_blank" rel="noreferrer" href="' + href(link(plainQuery(s.request))) + '">' + esc(name) + "</a>").join("") + "</div></details>";
-    if (focused !== null) { const input = $("[name=filter]", out); input.focus(); input.setSelectionRange(focused, focused); }
+      (s.response.hasMore && !s.busy && shown.length <= s.shown ? '<div class="btn-row center"><button type="button" class="btn plain" data-next>Mehr aus den Katalogen laden</button></div>' : "") + elsewhereHtml + "</div></div>";
+    ai.mount($("[data-ai]", out), s.busy);
+    if (cursor !== null) { const input = $("[name=filter]", out); input.focus(); input.setSelectionRange(cursor, cursor); } else if (again) $(again, out)?.focus();
   };
   draw();
 
@@ -142,10 +150,16 @@ function literature(root, context, preset) {
     form.requestSubmit();
   };
   out.oninput = (e) => { if (e.target.name === "filter") { s.filter = e.target.value; draw(); } };
-  out.onchange = (e) => { if (e.target.matches("[data-provider]")) { s.provider = e.target.value; draw(); } if (e.target.matches("[data-sort]")) { s.sort = e.target.value; draw(); } };
+  out.onchange = (e) => { if (e.target.matches("[data-sort]")) { s.sort = e.target.value; draw(); } };
   out.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.group !== undefined) { s.group = b.dataset.group; return draw(); }
+    if (b.closest("[data-ai]")) return;
+    if (b.dataset.facet) { toggleFacet(s.facets, b.dataset.facet, b.dataset.value); s.shown = 40; return draw(); }
+    if (b.dataset.years) { const [from, to] = b.dataset.years.split("-").map(Number), now = s.facets.jahr; s.facets.jahr = now && now[0] === from && now[1] === to ? null : e.shiftKey && now ? [Math.min(now[0], from), Math.max(now[1], to)] : [from, to]; s.shown = 40; return draw(); }
+    if (b.matches("[data-clear]")) { s.facets = {}; s.filter = ""; return draw(); }
+    if (b.dataset.moreValues) { s.more.has(b.dataset.moreValues) ? s.more.delete(b.dataset.moreValues) : s.more.add(b.dataset.moreValues); return draw(); }
+    if (b.matches("[data-all-catalogs]")) { s.allCatalogs = !s.allCatalogs; return draw(); }
+    if (b.matches("[data-facets-toggle]")) { s.facetsOpen = !s.facetsOpen; return draw(); }
     if (b.matches("[data-next]")) return search(true).catch(fail);
     if (b.matches("[data-show]")) { s.shown += 100; return draw(); }
     if (b.matches("[data-stop]")) { s.run += 1; s.stop?.abort(); s.busy = false; return draw(); }
@@ -157,7 +171,7 @@ function literature(root, context, preset) {
     if (b.matches("[data-take]")) take(projectId, [item]).then(async () => { context.known = indexMaterial(await loadMaterial(projectId)); draw(); }).catch(fail);
     else if (b.dataset.as) api("/api/projects/" + projectId + "/research/classifications/" + x.resultId, { method: "PATCH", body: { category: b.dataset.as } }).then(() => { x.classification = { ...x.classification, category: b.dataset.as, origin: "manual" }; draw(); }).catch(fail);
     else if (b.matches("[data-detail]")) {
-      const facts = [["Autor:innen", (x.authors || []).join("; ")], ["In", [x.publicationTitle, x.volume, x.issue && "H. " + x.issue, x.pages && "S. " + x.pages].filter(Boolean).join(", ")], ["Erschienen", [x.place, x.publisher, x.publicationYear].filter(Boolean).join(", ")], ["Entstanden", x.sourceDate || x.sourceYear], ["DOI", x.doi], ["ISBN", (x.isbn || []).join(", ")], ["ISSN", (x.issn || []).join(", ")], ["Schlagwörter", (x.keywords || []).join(", ")], ["Bestand", x.availability === "nicht ermittelt" ? "" : x.availability], ["Einordnung", x.classification?.reason], ["Relevanz", x.relevance ? x.relevance.score + " von 100. " + (x.relevance.fields || []).filter((f) => f.matches?.length).map((f) => f.label + ": " + f.matches.join(", ")).join("; ") : ""]].filter(([, v]) => v);
+      const facts = [["Autor:innen", (x.authors || []).join("; ")], ["In", [x.publicationTitle, x.volume, x.issue && "H. " + x.issue, x.pages && "S. " + x.pages].filter(Boolean).join(", ")], ["Erschienen", [x.place, x.publisher, x.publicationYear].filter(Boolean).join(", ")], ["Entstanden", x.sourceDate || x.sourceYear], ["DOI", x.doi], ["ISBN", (x.isbn || []).join(", ")], ["ISSN", (x.issn || []).join(", ")], ["Schlagwörter", (x.keywords || []).join(", ")], ["Bestand", x.availability === "nicht ermittelt" ? "" : x.availability], ["Einordnung", x.classification?.reason], ["Passung zur Suche", x.match ? x.match.score + " von 100" + (x.match.missing.length ? ". Nicht gefunden: " + x.match.missing.join(", ") : "") : ""], ["Passung zum Projekt", x.relevance ? x.relevance.score + " von 100. " + (x.relevance.fields || []).filter((f) => f.matches?.length).map((f) => f.label + ": " + f.matches.join(", ")).join("; ") : ""]].filter(([, v]) => v);
       const known = context.known(item);
       dialog({ title: x.title, wide: true, body: (x.abstract ? "<p>" + esc(x.abstract) + "</p>" : "") + "<dl>" + facts.map(([k, v]) => "<div><dt>" + k + "</dt><dd>" + esc(v) + "</dd></div>").join("") + "</dl>", actions: [["Schließen", ""], known ? ["Im Handapparat öffnen", "auf"] : ["Übernehmen", "ok"]], submit: async (_, action) => { if (action === "auf") setTimeout(() => openItem(projectId, known), 0); else { await take(projectId, [item]); context.known = indexMaterial(await loadMaterial(projectId)); draw(); } } });
     }
@@ -181,7 +195,7 @@ function persons(root, context, preset) {
   const s = remember(projectId, "personen", () => ({ person: emptyPerson(), runs: null, abort: null }));
   if (preset) { Object.assign(s.person, emptyPerson(), splitName(preset)); s.runs = null; }
   const p = s.person;
-  root.innerHTML = '<form class="search-form person-form"><div class="person-line">' + field("Vorname", "firstName", p.firstName) + field("Nachname", "lastName", p.lastName, "required") + field("Geburtsdatum oder Jahr", "birth", p.birthDate ? p.birthDate.split("-").reverse().join(".") : p.birthYear, 'placeholder="10.06.1869 oder 1869"') + '<button class="btn" type="submit">In Archiven suchen</button></div><div data-archives></div><div data-archives></div><details class="inline-details"' + (p.birthName || p.birthPlace || p.membershipNumber || p.variants.length ? " open" : "") + '><summary>Mehr über die Person</summary><div class="grid-4">' + field("Geburtsname", "birthName", p.birthName) + field("Geburtsort", "birthPlace", p.birthPlace) + field("Wohnort", "residence", p.residence) + field("NSDAP-Mitgliedsnummer", "membershipNumber", p.membershipNumber, 'inputmode="numeric"') + '</div><label class="field"><span>Weitere Schreibweisen, mit Komma getrennt</span><input name="variants" value="' + esc(p.variants.join(", ")) + '"></label><div class="chips" data-variants></div></details></form><div class="chips" data-recent></div><div class="results" aria-live="polite"></div>';
+  root.innerHTML = '<form class="search-form person-form"><div class="person-line">' + field("Vorname", "firstName", p.firstName) + field("Nachname", "lastName", p.lastName, "required") + field("Geburtsdatum oder Jahr", "birth", p.birthDate ? p.birthDate.split("-").reverse().join(".") : p.birthYear, 'placeholder="10.06.1869 oder 1869"') + '<button class="btn" type="submit">In Archiven suchen</button></div><div data-archives></div><details class="inline-details"' + (p.birthName || p.birthPlace || p.membershipNumber || p.variants.length ? " open" : "") + '><summary>Mehr über die Person</summary><div class="grid-4">' + field("Geburtsname", "birthName", p.birthName) + field("Geburtsort", "birthPlace", p.birthPlace) + field("Wohnort", "residence", p.residence) + field("NSDAP-Mitgliedsnummer", "membershipNumber", p.membershipNumber, 'inputmode="numeric"') + '</div><label class="field"><span>Weitere Schreibweisen, mit Komma getrennt</span><input name="variants" value="' + esc(p.variants.join(", ")) + '"></label><div class="chips" data-variants></div></details></form><div class="chips" data-recent></div><div class="results" aria-live="polite"></div>';
   const sources = chooser($("[data-archives]", root), { key: "personen", items: () => archiveSources.map((a) => ({ ...a, group: archiveGroupOf(a) })), presets: archiveSpaces, groups: archiveGroups, unit: ["Bestand", "Bestände"], onChange: (list, again) => { if (again && s.runs) form.requestSubmit(); } });
   const form = $("form", root), out = $(".results", root), variants = $("[data-variants]", root), recent = $("[data-recent]", root);
   const read = () => {

@@ -1,7 +1,9 @@
 // Überblick und Aufgaben eines Projekts.
 import { $, $$, area, choice, confirmDialog, count, dialog, download, esc, fail, field, grow, href, icon, menu, showDate, toast } from "./ui.js";
 import { api, BASE } from "./net.js";
-import { changed, forgetDocuments, loadMaterial, loadProjects, patchProject, projectById, state } from "./store.js";
+import { changed, forgetDocuments, loadMaterial, loadProjects, patchProject, projectById, state, vaultDocument } from "./store.js";
+import { aiAdvice, projectPrompt } from "./ki.js";
+import { openItem } from "./material.js";
 import { daysUntil, dueText, nextSteps } from "./smart.js";
 import { paperInfo } from "./write.js";
 import { clean } from "./names.js";
@@ -19,7 +21,7 @@ export function overview(root, projectId) {
   const project = projectById(projectId), c = project.researchConcept || {};
   const filled = Object.keys(concept).filter((k) => clean(c[k])).length;
   const saving = new Map();
-  root.innerHTML = '<div class="overview"><div class="brief"><label class="question"><span>Forschungsfrage</span><textarea rows="1" data-f="question" placeholder="Welche Frage soll diese Arbeit beantworten?">' + esc(c.question || project.researchQuestion) + '</textarea></label><label class="field wide-text"><span>These oder Ziel</span><textarea rows="1" data-f="paperGoal" placeholder="Was wollen Sie zeigen?">' + esc(project.paperGoal) + '</textarea></label><label class="field wide-text"><span>Annahme, die geprüft wird</span><textarea rows="1" data-f="hypothesis">' + esc(project.hypothesis) + '</textarea></label><details class="concept"' + (filled && filled < 9 ? " open" : "") + "><summary>Konzept ausarbeiten <small>" + filled + " von 9 Punkten</small></summary>" + Object.entries(concept).map(([k, [label, hint]]) => '<label class="field wide-text"><span>' + label + '</span><textarea rows="1" data-c="' + k + '" placeholder="' + hint + '">' + esc(c[k]) + "</textarea></label>").join("") + '</details><label class="field wide-text"><span>Gliederung</span><textarea rows="3" data-f="outline" placeholder="1. Einleitung&#10;2. Forschungsstand&#10;2.1 …">' + esc(project.outline) + '</textarea></label><label class="field wide-text"><span>Notizen</span><textarea rows="3" data-f="notes" placeholder="Gedanken, Gespräche, offene Punkte">' + esc(project.notes) + '</textarea></label></div><aside class="aside"><section><h2>Als Nächstes</h2><div data-steps></div></section><section class="facts-form"><h2>Eckdaten</h2>' + choice("Phase", "status", phases, project.status) + field("Abgabe", "deadline", project.deadline, 'type="date"') + choice("Art", "projectType", types, project.projectType) + field("Fach", "subject", project.subject) + field("Schlagwörter", "tags", (project.tags || []).join(", "), 'placeholder="mit Komma getrennt"') + '</section><section data-zotero></section><button type="button" class="btn plain" data-more>Bericht, Kopie, Archiv ' + icon("down") + "</button></aside></div>";
+  root.innerHTML = '<div class="overview"><div class="brief"><label class="question"><span>Forschungsfrage</span><textarea rows="1" data-f="question" placeholder="Welche Frage soll diese Arbeit beantworten?">' + esc(c.question || project.researchQuestion) + '</textarea></label><label class="field wide-text"><span>These oder Ziel</span><textarea rows="1" data-f="paperGoal" placeholder="Was wollen Sie zeigen?">' + esc(project.paperGoal) + '</textarea></label><label class="field wide-text"><span>Annahme, die geprüft wird</span><textarea rows="1" data-f="hypothesis">' + esc(project.hypothesis) + '</textarea></label><details class="concept"' + (filled && filled < 9 ? " open" : "") + "><summary>Konzept ausarbeiten <small>" + filled + " von 9 Punkten</small></summary>" + Object.entries(concept).map(([k, [label, hint]]) => '<label class="field wide-text"><span>' + label + '</span><textarea rows="1" data-c="' + k + '" placeholder="' + hint + '">' + esc(c[k]) + "</textarea></label>").join("") + '</details><label class="field wide-text"><span>Gliederung</span><textarea rows="3" data-f="outline" placeholder="1. Einleitung&#10;2. Forschungsstand&#10;2.1 …">' + esc(project.outline) + '</textarea></label><label class="field wide-text"><span>Notizen</span><textarea rows="3" data-f="notes" placeholder="Gedanken, Gespräche, offene Punkte">' + esc(project.notes) + '</textarea></label><section class="ai-panel" data-advice></section></div><aside class="aside"><section><h2>Als Nächstes</h2><div data-steps></div></section><section class="facts-form"><h2>Eckdaten</h2>' + choice("Phase", "status", phases, project.status) + field("Abgabe", "deadline", project.deadline, 'type="date"') + choice("Art", "projectType", types, project.projectType) + field("Fach", "subject", project.subject) + field("Schlagwörter", "tags", (project.tags || []).join(", "), 'placeholder="mit Komma getrennt"') + '</section><section data-zotero></section><button type="button" class="btn plain" data-more>Bericht, Kopie, Archiv ' + icon("down") + "</button></aside></div>";
   const save = (key, body) => { clearTimeout(saving.get(key)?.timer); saving.set(key, { body, timer: setTimeout(async () => { saving.delete(key); try { Object.assign(project, await patchProject(projectId, body())); changed("title"); steps(); } catch (error) { fail(error); } }, 700) }); };
   $$("textarea", root).forEach((t) => {
     grow(t);
@@ -46,6 +48,18 @@ export function overview(root, projectId) {
     $("button", box).onclick = () => api("/api/projects/" + projectId + "/zotero-collection/request", { method: "POST", body: {} }).then(() => toast(state.zotero.available ? "Das Plugin gleicht innerhalb einer halben Minute ab." : "Vorgemerkt. Der Abgleich läuft, sobald Zotero offen ist.")).catch(fail);
   };
   zotero();
+  aiAdvice($("[data-advice]", root), {
+    doc: vaultDocument(projectId, "ki"),
+    gather: async () => {
+      const [material, paper] = await Promise.all([loadMaterial(projectId), paperInfo(projectId)]), now = projectById(projectId);
+      // Verworfenes, NARA-Kennungen ohne Inhalt und eigene Notizen bleiben draußen.
+      const items = material.filter((m) => m.status !== "verworfen" && !m.linkOnly).slice(0, 80);
+      return { items, prompt: projectPrompt({ project: now, items, cited: paper?.cited, tasks: (now.tasks || []).filter((t) => t.status !== "done").map((t) => t.title) }) };
+    },
+    addTask: async (title) => { await api("/api/projects/" + projectId + "/tasks", { method: "POST", body: { title, body: "Aus der KI-Einschätzung.", status: "open", priority: "normal", dueDate: "", referenceKeys: [] } }); await loadProjects(); },
+    open: async (id) => { const item = (await loadMaterial(projectId)).find((m) => m.id === id); item ? openItem(projectId, item) : toast("Der Titel liegt nicht mehr im Handapparat."); },
+    search: (q) => { location.hash = goTo(projectId, "recherche/literatur/" + encodeURIComponent(q)); }
+  });
   $("[data-more]", root).onclick = (e) => menu(e.currentTarget, projectMenu(project));
   return { reload: () => steps().catch(fail), leave: () => { for (const { timer, body } of saving.values()) { clearTimeout(timer); patchProject(projectId, body()).then(() => changed("title")).catch(fail); } } };
 }

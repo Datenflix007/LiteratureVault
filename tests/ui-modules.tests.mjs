@@ -8,6 +8,7 @@ const [names, nsdap, archives, works, journals, cite, smart, docx, store] = awai
 const [catalogs, people, network, article, stats, research] = await Promise.all(["catalogs.js", "people.js", "network.js", "article.js", "stats.js", "research.js"].map(ui));
 const [press, places, lifetimes, insights, atlas] = await Promise.all(["press.js", "places.js", "lifetimes.js", "insights.js", "atlas.js"].map(ui));
 const [papers, topics, choose] = await Promise.all(["papers.js", "topics.js", "chooser.js"].map(ui));
+const [ranking, ki] = await Promise.all(["ranking.js", "ki.js"].map(ui));
 const person = () => {
   const sent = people.parseKalliope(read("kalliope-von.xml")), got = people.parseKalliope(read("kalliope-an.xml")), base = people.parseEntityFacts(JSON.parse(read("entityfacts.json")));
   return { ...base, id: "g" + base.gnd, at: "2026-12-23T00:00:00Z", relations: people.mergeRelations([...base.relations, ...people.parseWikidataRelations(JSON.parse(read("wikidata-beziehungen.json"))), ...people.letterRelations([...sent.letters, ...got.letters], base.gnd, "Kalliope")]), letters: { sent: sent.total, got: got.total, read: 7, edited: 0, editedRead: 0, years: [[1902, 1], [1908, 1], [1911, 1]], holdings: [] } };
@@ -144,6 +145,41 @@ const checks = {
     const word = (w, hl = 0, ws = "1") => ({ w, hl_: hl, ws }), hit = (page) => ({ meta_: { basename: "PPN1", title: "Lesebuch", bibl: "Muff: Lesebuch. Berlin, 1899.", date_: "1899", editor: "Muff, Christian:Hopf, Jacob", publisher: "Grote", place: "Berlin", unterrichtsfach: "Deutsch" }, matches: [{ page }], ctx_: [[], [word("In"), word("Naumburg", 1), word(".", 0, "0")], []] });
     const gei = papers.parseDdc({ nhits_: 3, hits_: [hit("68"), hit("68"), hit("70")] }, "gei_digital"), book = press.pressItem(gei.pages[0], "Naumburg", papers.stocks.find((x) => x.id === "gei_digital"));
     assert.equal(gei.pages.length, 2); assert.equal(gei.pages[0].snippets[0], "In <em>Naumburg</em>."); assert.deepEqual(book.authors, ["Muff, Christian", "Hopf, Jacob"]); assert.equal(book.type, "book"); assert.match(book.url, /PPN1\/68\/$/);
+  },
+  "Rangfolge: Titel schlägt Zusammenfassung, Komposita zählen schwächer"() {
+    const hit = (resultId, title, more = {}) => ({ resultId, title, authors: [], keywords: [], providers: ["dnb"], ...more });
+    const list = [hit("a", "Kochen für Anfänger", { abstract: "Heimatschutz kommt hier einmal vor." }), hit("b", "Heimatschutz in Thüringen"), hit("c", "Die Heimatschutzbewegung in Thüringen"), hit("d", "Gartenbau")];
+    ranking.rankHits(list, { query: "Heimatschutz Thüringen" });
+    const score = Object.fromEntries(list.map((x) => [x.resultId, x.match.score]));
+    assert.equal(score.b, 100); assert.ok(score.b > score.c && score.c > score.a && score.a > score.d); assert.equal(score.d, 0);
+    assert.deepEqual(list[0].match.missing, ["thueringen"].map((t) => ranking.tokens("Thüringen")[0] || t));
+    assert.deepEqual(ranking.queryTerms({ query: "Schultze-Naumburg und die Kunst -Musik" }), ["schultze", "naumburg", "kunst"]);
+    assert.deepEqual(ranking.highlight("Der Heimatschutz", ["heimatschutz"]).filter(([, h]) => h).map(([t]) => t), ["Heimatschutz"]);
+    assert.match(ranking.excerpt("Wort ".repeat(80) + "Naumburg am Ende", ["naumburg"]), /^… .*Naumburg/);
+  },
+  "Facetten zählen richtig und behalten ihre Alternativen"() {
+    const hit = (y, language, author, providers) => ({ title: "T", publicationYear: y, language, authors: [author], providers, publicationType: "book" }), tools = { typeOf: () => "book", typeNames: { book: "Buch" } };
+    const list = [hit("1904", "ger", "Schultze-Naumburg, Paul", ["dnb", "haab"]), hit("1906", "de", "Paul Schultze-Naumburg", ["dnb"]), hit("2014", "en", "Day, Lara", ["penn"])];
+    assert.deepEqual(ranking.facet(list, "sprache", {}, tools).map((v) => [v.label, v.n]), [["Deutsch", 2], ["Englisch", 1]]);
+    assert.deepEqual(ranking.facet(list, "person", {}, tools).map((v) => v.n), [2, 1]);
+    const chosen = { sprache: ["Deutsch"] };
+    assert.equal(ranking.filterHits(list, chosen, tools).length, 2);
+    assert.equal(ranking.facet(list, "sprache", chosen, tools).length, 2);
+    assert.deepEqual(ranking.facet(list, "katalog", chosen, tools).map((v) => [v.key, v.n]), [["dnb", 2], ["haab", 1]]);
+    assert.equal(ranking.filterHits(list, { jahr: [1900, 1909] }, tools).length, 2);
+    const { bars, step } = ranking.yearBars(list, {}, tools); assert.equal(step, 5); assert.equal(bars.reduce((n, b) => n + b.n, 0), 3);
+    const t = ranking.catalogTotals(new Map([["dnb", { total: 86, n: 24 }], ["crossref", { total: 9707, n: 25 }], ["slub", { total: 25, n: 25 }], ["zdb", { total: 0, n: 0 }], ["ndl", { error: "429" }]]));
+    assert.deepEqual([t.sum, t.atLeast, t.withHits, t.failed, t.rows[0].id, t.rows.at(-1).id], [111, true, 3, 1, "dnb", "crossref"]);
+  },
+  "KI-Antworten: Belege verweisen, erfundene Nummern fallen auf, kein HTML kommt durch"() {
+    const text = "## Stand\nViel **Material** [1, 2] und [2-3], dazu [9].\n<img src=x onerror=alert(1)>\n\n## Nächste Schritte\n- Findbuch lesen [1]\n\n## Suchwörter\n- `Heimatschutz Saaleck`\n1. Dürerbund";
+    const html = ki.answerHtml(text, 3, { tasks: true });
+    assert.equal((html.match(/data-ref=/g) || []).length, 5);
+    assert.match(html, /ref wrong[^>]*>9\?/); assert.ok(!html.includes("<img")); assert.match(html, /data-task="Findbuch lesen"/);
+    assert.deepEqual(ki.suggestedQueries(text), ["Heimatschutz Saaleck", "Dürerbund"]);
+    const prompt = ki.resultPrompt("ueberblick", { project: { researchQuestion: "Warum?", notes: "GEHEIM" }, request: { query: "Saaleck" }, items: [{ title: "T", authors: ["A"], publicationYear: "1904", abstract: "x".repeat(5000) }], total: 7 });
+    assert.ok(prompt.includes("Warum?") && prompt.includes("[1] A. T. 1904") && !prompt.includes("GEHEIM") && prompt.length < 2500);
+    assert.ok(!ki.projectPrompt({ project: { name: "P", notes: "GEHEIM" }, items: [{ id: "a", title: "T", note: "PRIVAT", kind: "source" }] }).match(/GEHEIM|PRIVAT/));
   },
   "Suchräume: jeder findet Quellen, eigene Auswahl hat Vorrang"() {
     const all = catalogs.catalogs.map((c) => ({ ...c, group: catalogs.groupOf(c) })), ids = (r) => r.list.map((c) => c.id);
