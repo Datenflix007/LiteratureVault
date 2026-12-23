@@ -7,6 +7,7 @@ const ui = (name) => import(new URL("../ui/js/" + name, import.meta.url));
 const [names, nsdap, archives, works, journals, cite, smart, docx, store] = await Promise.all(["names.js", "nsdap.js", "archives.js", "works.js", "journals.js", "cite.js", "smart.js", "docx.js", "store.js"].map(ui));
 const [catalogs, people, network, article, stats, research] = await Promise.all(["catalogs.js", "people.js", "network.js", "article.js", "stats.js", "research.js"].map(ui));
 const [press, places, lifetimes, insights, atlas] = await Promise.all(["press.js", "places.js", "lifetimes.js", "insights.js", "atlas.js"].map(ui));
+const [papers, topics] = await Promise.all(["papers.js", "topics.js"].map(ui));
 const person = () => {
   const sent = people.parseKalliope(read("kalliope-von.xml")), got = people.parseKalliope(read("kalliope-an.xml")), base = people.parseEntityFacts(JSON.parse(read("entityfacts.json")));
   return { ...base, id: "g" + base.gnd, at: "2026-12-23T00:00:00Z", relations: people.mergeRelations([...base.relations, ...people.parseWikidataRelations(JSON.parse(read("wikidata-beziehungen.json"))), ...people.letterRelations([...sent.letters, ...got.letters], base.gnd, "Kalliope")]), letters: { sent: sent.total, got: got.total, read: 7, edited: 0, editedRead: 0, years: [[1902, 1], [1908, 1], [1911, 1]], holdings: [] } };
@@ -129,6 +130,28 @@ const checks = {
     // Zwei Ausgaben derselben Zeitung sind zwei Quellen, auch wenn die Titel fast gleich lauten.
     assert.equal(smart.indexMaterial([item])({ ...item, title: "Hamburger Echo vom 8.6.1929", url: item.url + "0" }), null);
     assert.equal(press.pressPhrase("Paul Schultze-Naumburg"), "Schultze-Naumburg"); assert.equal(press.pressPhrase("Hans Franck"), "Hans Franck");
+  },
+  "Volltexte: Abfragesprachen und Fundstellen aus fünf Beständen"() {
+    assert.equal(papers.andQuery('"Schultze-Naumburg" Heimat* -Bier'), '"Schultze-Naumburg" AND Heimat* AND NOT Bier');
+    assert.equal(papers.ddcQuery('Heimatschutz "Naumburger Dom" -Bier', 1900, 1910), 'Heimatschutz && "Naumburger Dom" && !Bier #within file #asc_date[1900,1910]');
+    assert.equal(papers.ddcQuery("a' || b) #x"), "a && b && x #within file");
+    const lu = papers.parseLux({ data: { numFound: 36, articles: [{ id: "a", pid: "ark:70795/cqctwv", collection: "luxwort", begin: "DTL54", title: "Adlerschild für Schultze-Naumburg.", date: "1944-06-12", wordCoordinateSnippets: [{ coordinates: [{ word: "Schultze-Naumburg.", page: "ALTO00002", hit: true }, { word: "Der", hit: false }] }] }] } }).pages[0];
+    assert.equal(lu.url, "https://viewer.eluxemburgensia.lu/ark:70795/cqctwv/pages/2/articles/DTL54");
+    assert.equal(cite.formatFull(press.pressItem(lu, "x", papers.stocks[0]), { ...cite.citeDefaults, archiveUrls: false }), "Adlerschild für Schultze-Naumburg, in: Luxemburger Wort, 12.06.1944, S. 2");
+    const cz = papers.parseKramerius({ response: { numFound: 1, docs: [{ PID: "uuid:1", datum_str: "11.10.1902", details: ["1 \n ##TitlePage"], root_title: "Bohemia" }] }, highlighting: { "uuid:1": { text_ocr: ["<em>Schultze</em>-<em>Naumburg</em> sprach"] } } }).pages[0];
+    assert.deepEqual([cz.date, cz.page, cz.snippets[0]], ["1902-10-11", 1, "… <em>Schultze-Naumburg</em> sprach …"]);
+    const word = (w, hl = 0, ws = "1") => ({ w, hl_: hl, ws }), hit = (page) => ({ meta_: { basename: "PPN1", title: "Lesebuch", bibl: "Muff: Lesebuch. Berlin, 1899.", date_: "1899", editor: "Muff, Christian:Hopf, Jacob", publisher: "Grote", place: "Berlin", unterrichtsfach: "Deutsch" }, matches: [{ page }], ctx_: [[], [word("In"), word("Naumburg", 1), word(".", 0, "0")], []] });
+    const gei = papers.parseDdc({ nhits_: 3, hits_: [hit("68"), hit("68"), hit("70")] }, "gei_digital"), book = press.pressItem(gei.pages[0], "Naumburg", papers.stocks.find((x) => x.id === "gei_digital"));
+    assert.equal(gei.pages.length, 2); assert.equal(gei.pages[0].snippets[0], "In <em>Naumburg</em>."); assert.deepEqual(book.authors, ["Muff, Christian", "Hopf, Jacob"]); assert.equal(book.type, "book"); assert.match(book.url, /PPN1\/68\/$/);
+  },
+  "Archivalien zum Thema und weitere Personenbestände"() {
+    assert.equal(topics.solrWords('Naumburg "Dom" -Bier Schultze-Naumburg'), '+Naumburg +Dom -Bier +"Schultze-Naumburg"');
+    const th = archives.parseThulb({ response: { numFound: 16, docs: [{ id: "HisBest_imgitem_00000324", title: ["Diederichs-Graphik 0095", "Titelzeichnung"], date: ["1899", "2013-01-01T00:00:00.000Z"], shelfmark: ["Diederichs-Graphik 0095"], facetObjectType: "Bild" }] } }, names.emptyPerson(), { id: "t", name: "T" });
+    assert.deepEqual([th.hits[0].title, th.hits[0].date, th.hits[0].archive.reference], ["Titelzeichnung", "1899", "Diederichs-Graphik 0095"]);
+    const db = archives.parseBiographie({ response: { numFound: 1, docs: [{ id: "sfz1644", defgnd: "118651218", defnam: "Avenarius, Ferdinand", r_flr: "\n 1856-12-20\n – \n 1923-09-22\n", f_pids: ["NDB/ADB/Index", "Kalliope-Verbund"] }] } }, { ...names.emptyPerson(), birthYear: "1856" }, { id: "d", name: "D" }).hits[0];
+    assert.equal(db.date, "1856-12-20–1923-09-22"); assert.equal(db.pro.length, 1); assert.match(db.details[1], /^Verzeichnet in: Kalliope-Verbund$/);
+    const oa = archives.parseOpenArch({ response: { number_found: 5, docs: [{ identifier: "x", archive_code: "nar", archive_org: "NARA", personname: "Artur Schultze-Naumburg", eventtype: "Lidmaatschap NSDAP", eventplace: ["Berlin-Grunewald"], sourcetype: "NSDAP-ledenkartotheek", relationtype: "Geregistreerde", eventdate: { year: 1930, month: 7, day: 1 }, url: "https://x" }] } }, names.emptyPerson(), { id: "o", name: "O" }).hits[0];
+    assert.deepEqual([oa.date, oa.details[0], oa.archive.collection], ["1930-07-01", "Mitgliedschaft in der NSDAP, Berlin-Grunewald", "NSDAP-Mitgliederkartei"]);
   },
   "Weitere Kataloge: Dublin Core, UNIMARC und JSON"() {
     const kb = catalogs.parseKb('<srw:numberOfRecords>143</srw:numberOfRecords><srw:recordData><dc:date>Sun Jan 01 00:00:00 CET 1939</dc:date><dc:publisher>Euskirchen : Volksblatt Verlag</dc:publisher><dc:title>Voorloper: X</dc:title><dc:title>Rheinischer Heimatbund</dc:title><dc:language>duits</dc:language><dc:language>ger</dc:language><dcx:recordIdentifier>https://opc-kb.oclc.org/DB=1/PPN?PPN=050663569</dcx:recordIdentifier></srw:recordData>');

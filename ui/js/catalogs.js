@@ -48,7 +48,7 @@ export function picaItem(r, old = false) {
 const pica = (id, base, name, about, group, extra = {}) => ({
   id, name, about, group, ...extra,
   async search(request, { limit, offset, signal }) {
-    const xml = await vaultFetch(sru("https://sru.k10plus.de/" + base, cql("pica.all", request), "picaxml", limit, offset), { signal });
+    const xml = await vaultFetch(sru((extra.root || "https://sru.k10plus.de/") + base, cql("pica.all", request), "picaxml", limit, offset), { signal });
     return { total: totalOf(xml), items: picaRecords(xml).map((r) => picaItem(r, extra.old)).filter(Boolean) };
   }
 });
@@ -122,6 +122,13 @@ export function parseKb(xml) {
     return { recordId: get("recordIdentifier")[0] || get("identifier")[0], title: titles[0] || "", authors: [...get("creator"), ...get("contributor")].map(flip), year: (/(\d{4})\s*$/.exec(get("date")[0] || "") || [])[1] || "", type: /tijdschrift/.test(get("type").join(" ")) ? "journal" : "book", language: get("language").find((l) => /^[a-z]{3}$/.test(l)) || "", place: publisher ? place : "", publisher: publisher || place || "", sourceUrl: get("recordIdentifier").find((i) => /^http/.test(i)) || "" };
   }).filter((i) => i.title) };
 }
+/** MyCoRe-Repositorium: Digitale Bibliothek Thüringen. */
+export const parseDbt = (d) => ({ total: d.response?.numFound, items: list(d.response?.docs).map((m) => { const g = list(m["mods.genre"])[0] || ""; return { recordId: m.id, title: [clean(m["mods.title.main"] || list(m["mods.title"])[0]), clean(m["mods.title.subtitle"])].filter(Boolean).join(". "), authors: list(m["mods.author"]).length ? list(m["mods.author"]) : list(m["mods.name"]).slice(0, 4), year: yearOf(String(list(m["mods.dateIssued"])[0] || "")) || "", type: /article/.test(g) ? "article" : /chapter/.test(g) ? "book-chapter" : /thesis|dissertation|habil/.test(g) ? "dissertation" : /blog|web/.test(g) ? "webpage" : "book", abstract: text(m["mods.abstract.result"]), publisher: clean(list(m["mods.publisher"])[0]), oa: m.worldReadableComplete ? "open" : "", sourceUrl: "https://www.db-thueringen.de/receive/" + m.id }; }) });
+/** DSpace 7, hier der edoc-Server der Humboldt-Universität. */
+export const parseDspace = (d) => { const r = d._embedded?.searchResult || {}; return { total: r.page?.totalElements, items: list(r._embedded?.objects).map((o) => { const x = o._embedded?.indexableObject || {}, g = (k) => list(x.metadata?.[k]).map((v) => v.value).filter(Boolean), t = (g("dc.type")[0] || "").toLowerCase(); return { recordId: x.uuid, title: x.name || g("dc.title")[0], authors: g("dc.contributor.author"), year: yearOf(g("dc.date.issued")[0] || "") || "", type: /article/.test(t) ? "article" : /part/.test(t) ? "book-chapter" : /thesis/.test(t) ? "dissertation" : "book", abstract: text(g("dc.description.abstract")[0]), keywords: g("dc.subject").slice(0, 8), language: g("dc.language.iso")[0] || "", publisher: g("dc.publisher")[0] || "", oa: "open", doi: doiOf(g("dc.identifier.doi")[0] || ""), sourceUrl: "https://edoc.hu-berlin.de/handle/" + x.handle }; }) }; };
+export const parseEconbiz = (d) => ({ total: d.hits?.total, items: list(d.hits?.hits).map((b) => { const [place, publisher] = String(list(b.publisher)[0] || "").split(/\s:\s/); return { recordId: b.id, title: tidy(b.title), authors: [...list(b.creator), ...list(b.contributor)], year: yearOf(String(list(b.date)[0] || "")) || "", type: b.type === "article" ? "article" : "book", container: clean(list(b.isPartOf)[0]?.title || list(b.isPartOf)[0]), place: publisher ? place : "", publisher: publisher || "", keywords: list(b.subject).slice(0, 8), sourceUrl: "https://www.econbiz.de/Record/" + b.id }; }) });
+export const parseSemantic = (d) => ({ total: d.total, items: list(d.data).map((p) => ({ recordId: p.paperId, title: p.title, authors: list(p.authors).map((a) => a.name), year: p.year || "", type: /Book/.test(list(p.publicationTypes).join()) ? "book" : "article", container: p.venue || "", doi: doiOf(p.externalIds?.DOI), abstract: text(p.abstract), sourceUrl: p.url })) });
+export const parseWellcome = (d) => ({ total: d.totalResults, items: list(d.results).map((w) => { const [title, by] = String(w.title || "").split(/\s\/\s/); return { recordId: w.id, title: tidy(title).replace(/\.$/, ""), authors: list(w.contributors).map((c) => c.agent?.label).filter(Boolean).concat(by && !list(w.contributors).length ? [clean(by).replace(/\.$/, "")] : []), year: yearOf(list(w.production).flatMap((p) => list(p.dates)).map((x) => x.label).join(" ")) || "", type: "book", place: clean(list(w.production)[0]?.places?.[0]?.label), publisher: clean(list(w.production)[0]?.agents?.[0]?.label), oa: list(w.availabilities).some((a) => a.id === "online") ? "open" : "", sourceUrl: "https://wellcomecollection.org/works/" + w.id }; }) });
 const nested = (v) => (v && typeof v === "object" ? v["#text"] ?? v.$ ?? "" : v ?? "");
 export const parseHarvard = (d) => ({ total: d.pagination?.numFound, items: list(d.items?.mods).map((m) => {
   const t = list(m.titleInfo)[0] || {}, origin = list(m.originInfo), id = list(m.recordInfo).flatMap((r) => list(r.recordIdentifier)).map(nested)[0] || "", place = origin.flatMap((o) => list(o.place)).flatMap((p) => list(p.placeTerm)).filter((p) => p["@type"] === "text" && !p["@authority"]).map(nested)[0] || "";
@@ -143,6 +150,16 @@ export const catalogs = [
   pica("haab", "opac-de-32", "Herzogin Anna Amalia Bibliothek", "Weimar, Schwerpunkt 1750 bis 1850", "Bibliotheken"),
   pica("ulbhalle", "opac-de-3", "ULB Sachsen-Anhalt", "Halle, Landesbibliothek mit Regionalliteratur", "Bibliotheken"),
   pica("erfurt", "opac-de-547", "UB Erfurt und Forschungsbibliothek Gotha", "Thüringen, Frühe Neuzeit", "Bibliotheken"),
+  pica("stabi", "opac-de-1", "Staatsbibliothek zu Berlin", "Eine der größten Bibliotheken Europas", "Bibliotheken"),
+  pica("swb", "swb", "K10plus Südwest (SWB)", "Baden-Württemberg, Saarland, Sachsen", "Bibliotheken", { root: "https://sru.bsz-bw.de/" }),
+  pica("weimar", "opac-de-wim2", "Bauhaus-Universität Weimar", "Architektur, Städtebau, Design", "Bibliotheken"),
+  pica("magdeburg", "opac-de-ma9", "UB Magdeburg", "Technik, Medizin, Geschichte", "Bibliotheken", { off: true }),
+  pica("hamburg", "opac-de-18", "SUB Hamburg", "Staats- und Universitätsbibliothek", "Bibliotheken", { off: true }),
+  pica("kiel", "opac-de-8", "UB Kiel", "Schwerpunkt Skandinavien", "Bibliotheken", { off: true }),
+  pica("greifswald", "opac-de-9", "UB Greifswald", "Pommern und Ostseeraum", "Bibliotheken", { off: true }),
+  pica("rostock", "opac-de-28", "UB Rostock", "Mecklenburg", "Bibliotheken", { off: true }),
+  pica("schwerin", "opac-de-33", "Landesbibliothek Schwerin", "Regionalliteratur Mecklenburg-Vorpommern", "Bibliotheken", { off: true }),
+  pica("gwlb", "opac-de-35", "Leibniz Bibliothek Hannover", "Regionalliteratur Niedersachsen", "Bibliotheken", { off: true }),
   pica("hab", "opac-de-23", "Herzog August Bibliothek", "Wolfenbüttel, Mittelalter und Frühe Neuzeit", "Bibliotheken"),
   pica("sub", "opac-de-7", "SUB Göttingen", "Geschichte, Anglistik, Geowissenschaften", "Bibliotheken"),
   json("slub", "SLUB Dresden", "Sächsische Landesbibliothek, Kunst und Architektur", "Bibliotheken", (q, n, o) => "https://data.slub-dresden.de/search?q=" + E(q) + "&size=" + n + "&from=" + o + "&format=json", parseSlub),
@@ -162,7 +179,12 @@ export const catalogs = [
   json("datacite", "DataCite", "Hochschulschriften, Forschungsdaten, Preprints", "Aufsätze und Forschung", (q, n, o) => "https://api.datacite.org/dois?query=" + E(q) + "&page[size]=" + n + "&page[number]=" + (Math.floor(o / n) + 1), parseDatacite),
   json("zenodo", "Zenodo", "Veröffentlichungen und Forschungsdaten", "Aufsätze und Forschung", (q, n, o) => "https://zenodo.org/api/records?q=" + E(q) + "&size=" + n + "&page=" + (Math.floor(o / n) + 1), parseZenodo),
   json("hal", "HAL", "Französische Forschung", "Aufsätze und Forschung", (q, n, o) => "https://api.archives-ouvertes.fr/search/?q=" + E(q) + "&wt=json&rows=" + n + "&start=" + o + "&fl=title_s,authFullName_s,producedDateY_i,uri_s,docType_s,journalTitle_s,bookTitle_s,abstract_s,doiId_s,language_s", parseHal),
+  json("dbt", "Digitale Bibliothek Thüringen", "Hochschulschriften und Aufsätze aus Jena, Weimar, Erfurt, Ilmenau", "Aufsätze und Forschung", (q, n, o) => "https://www.db-thueringen.de/servlets/solr/select?" + new URLSearchParams({ q: q.split(" ").map((w) => "+" + (/^[\p{L}\d]+$/u.test(w) ? w : '"' + w + '"')).join(" "), fq: "objectType:mods", wt: "json", rows: String(n), start: String(o) }), parseDbt),
+  json("edochu", "edoc HU Berlin", "Hochschulschriften und kunsttexte.de", "Aufsätze und Forschung", (q, n, o) => "https://edoc.hu-berlin.de/server/api/discover/search/objects?dsoType=item&query=" + E(q) + "&size=" + n + "&page=" + Math.floor(o / n), parseDspace),
+  json("econbiz", "EconBiz", "Wirtschaft und Wirtschaftsgeschichte", "Fachdatenbanken", (q, n, o) => "https://api.econbiz.de/v1/search?q=" + E(q) + "&size=" + n + "&from=" + o, parseEconbiz, { off: true }),
+  json("semantic", "Semantic Scholar", "Weltweite Aufsatzsuche, lässt ohne Schlüssel nur wenige Anfragen zu", "Aufsätze und Forschung", (q, n, o) => "https://api.semanticscholar.org/graph/v1/paper/search?query=" + E(q) + "&limit=" + n + "&offset=" + o + "&fields=title,authors,year,venue,externalIds,url,abstract,publicationTypes", parseSemantic, { off: true }),
   json("openaire", "OpenAIRE", "Europäische Forschung aus Repositorien", "Aufsätze und Forschung", (q, n, o) => "https://api.openaire.eu/search/publications?title=" + E(q) + "&format=json&size=" + n + "&page=" + (Math.floor(o / n) + 1), parseOpenAire),
+  json("wellcome", "Wellcome Collection", "Medizin, Körper und Gesellschaft, oft digitalisiert", "Alte Drucke und Digitalisate", (q, n, o) => "https://api.wellcomecollection.org/catalogue/v2/works?include=contributors,production&query=" + E(q) + "&pageSize=" + n + "&page=" + (Math.floor(o / n) + 1), parseWellcome),
   pica("hpb", "hpb", "CERL: Heritage of the Printed Book", "Europäische Drucke vor 1850", "Alte Drucke und Digitalisate", { old: true }),
   pica("ikar", "ikar", "IKAR", "Landkarten vor 1850 in deutschen Bibliotheken", "Alte Drucke und Digitalisate", { old: true }),
   pica("vd17", "vd17", "VD 17", "Drucke des 17. Jahrhunderts", "Alte Drucke und Digitalisate", { old: true }),

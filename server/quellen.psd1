@@ -60,5 +60,20 @@
         @{ host = 'api.lib.harvard.edu'; path = '^/v2/items\.json$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'zenon.dainst.org'; path = '^/api/v1/search$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'api.openaire.eu'; path = '^/search/publications$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'viewer.eluxemburgensia.lu'; path = '^/api/viewer2/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'kramerius5.nkp.cz'; path = '^/search/api/v5\.0/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'ddc.dwds.de'; path = '^/dstar/[a-z_]+/dstar\.perl$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'collections.thulb.uni-jena.de'; path = '^/servlets/solr/select$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'www.db-thueringen.de'; path = '^/servlets/solr/select$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'data.deutsche-biographie.de'; path = '^/beta/solr-open/$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.openarch.nl'; path = '^/1\.0/records/search\.json$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'pmb.acdh.oeaw.ac.at'; path = '^/apis/api/entities/person/$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'data.riksarkivet.se'; path = '^/api/records$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'arachne.dainst.org'; path = '^/data/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.vam.ac.uk'; path = '^/v2/objects/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'sru.bsz-bw.de'; path = '^/swb$'; cacheDays = 7 }
+        @{ host = 'edoc.hu-berlin.de'; path = '^/server/api/discover/search/objects$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.econbiz.de'; path = '^/v1/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.wellcomecollection.org'; path = '^/catalogue/v2/works$'; cacheDays = 7; accept = 'application/json' }
     )
 }

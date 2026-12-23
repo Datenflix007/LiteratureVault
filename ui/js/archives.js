@@ -10,13 +10,13 @@ const NARA = "National Archives and Records Administration (NARA)";
 const short = (text, n = 240) => (text && text.length > n ? text.slice(0, n - 1) + "…" : text || "");
 
 /** Einheitlicher Fund: gleiche Form wie ein Eintrag im Handapparat. */
-function find(source, person, now, fields) {
+export function find(source, person, now, fields) {
   return {
     id: source.id + ":" + fields.id, kind: "source", type: fields.type || "archive", title: fields.title || "(ohne Titel)", authors: [], date: fields.date || "", year: (/\d{4}/.exec(fields.date || "") || [""])[0],
     details: (fields.details || []).filter(Boolean), url: fields.url || "", pro: fields.pro || [], contra: fields.contra || [],
     archive: { institution: fields.institution || "", collection: fields.collection || "", reference: fields.reference || "" },
     provenance: { sourceId: source.id, sourceName: source.name, retrievedAt: now.toISOString(), query: describePerson(person) },
-    person: fullName(person), linkOnly: Boolean(fields.linkOnly), following: fields.following
+    person: fullName(person), ...(fields.thumb ? { thumb: fields.thumb } : {}), linkOnly: Boolean(fields.linkOnly), following: fields.following
   };
 }
 
@@ -302,7 +302,7 @@ const newspapers = {
 };
 
 export function parseMuseum(data, person, source, host, now = new Date()) {
-  return (Array.isArray(data) ? data : []).map((o) => find(source, person, now, { id: host.split(".")[0] + o.objekt_id, type: "object", title: clean(String(o.objekt_name || "").replace(/<[^>]+>/g, "")), institution: clean(o.institution_name), reference: clean(o.objekt_inventarnr), url: "https://" + host + "/object/" + o.objekt_id }));
+  return (Array.isArray(data) ? data : []).map((o) => find(source, person, now, { id: host.split(".")[0] + o.objekt_id, type: "object", title: clean(String(o.objekt_name || "").replace(/<[^>]+>/g, "")), institution: clean(o.institution_name), reference: clean(o.objekt_inventarnr), url: "https://" + host + "/object/" + o.objekt_id, thumb: o.image ? "https://" + host + "/" + o.image : "" }));
 }
 const museum = {
   id: "museumdigital", name: "museum-digital", about: "Objekte aus Museen, Schwerpunkt Sachsen-Anhalt", link: (p) => "https://global.museum-digital.org/objects?s=" + encodeURIComponent(fullName(p)),
@@ -312,11 +312,58 @@ const museum = {
   }
 };
 
+/* ThULB Jena: digitalisierte Handschriften, Nachlässe, Flurkarten und Drucke. */
+export function parseThulb(d, person, source, now = new Date()) {
+  const first = (v) => clean([].concat(v ?? "")[0]);
+  return { total: d.response?.numFound || 0, hits: (d.response?.docs || []).map((x) => {
+    const shelf = first(x.shelfmark), titles = [].concat(x.title || []).map(clean).filter((t) => t && t !== shelf), date = [].concat(x.date || []).find((v) => !/T00:00/.test(v)) || "";
+    return find(source, person, now, { id: x.id, type: "archive", title: titles[0] || first(x.search_result_link_text) || shelf || x.id, date, details: [[x.facetObjectType, ...[].concat(x.area || [])].filter(Boolean).join(", "), titles.slice(1, 3).join("; ")], institution: "Thüringer Universitäts- und Landesbibliothek Jena", reference: shelf || x.id, url: "https://collections.thulb.uni-jena.de/receive/" + x.id });
+  }) };
+}
+const thulbCollections = {
+  id: "thulbsammlungen", name: "Collections@UrMEL", about: "ThULB Jena: Handschriften, Nachlässe, alte Drucke", link: (p) => "https://collections.thulb.uni-jena.de/servlets/solr/select?q=" + encodeURIComponent('"' + pressPhrase(fullName(p)) + '"'),
+  async search(person, options) { return parseThulb(await vaultJson("https://collections.thulb.uni-jena.de/servlets/solr/select?" + new URLSearchParams({ q: '"' + pressPhrase(fullName(person)) + '"', wt: "json", rows: "40" }), options), person, this); }
+};
+
+/* Open Archives: Personenstand niederländischer Archive und Kartei der NSDAP nach Namen und Ort. */
+const dutch = { "Lidmaatschap NSDAP": "Mitgliedschaft in der NSDAP", "NSDAP-ledenkartotheek": "NSDAP-Mitgliederkartei", Geboorte: "Geburt", Overlijden: "Tod", Huwelijk: "Heirat", Doop: "Taufe", Begraven: "Begräbnis", Registratie: "Eintrag", Bevolkingsregister: "Einwohnerregister", Geregistreerde: "eingetragen", Overledene: "verstorben", Kind: "Kind", Bruid: "Braut", Bruidegom: "Bräutigam", Vader: "Vater", Moeder: "Mutter", Getuige: "Zeuge" };
+const german = (v) => dutch[v] || clean(v);
+export function parseOpenArch(d, person, source, now = new Date()) {
+  const r = d.response || {};
+  return { total: r.number_found || 0, hits: (r.docs || []).map((x) => { const e = x.eventdate || {}, date = [e.year, e.month, e.day].filter(Boolean).map((v, i) => String(v).padStart(i ? 2 : 4, "0")).join("-"), c = /Geboorte|Doop/.test(x.eventtype || "") ? compareYears(person, date) : { pro: [], contra: [] }; return find(source, person, now, { id: x.archive_code + ":" + x.identifier + x.pid, title: clean(x.personname), date, details: [[german(x.eventtype), [].concat(x.eventplace || []).join(", "), german(x.relationtype) !== "eingetragen" && german(x.relationtype)].filter(Boolean).join(", ")], institution: clean(x.archive_org || x.archive), collection: german(x.sourcetype), reference: x.identifier, url: x.url, pro: c.pro, contra: c.contra }); }) };
+}
+const openArch = {
+  id: "openarch", name: "Open Archives", about: "Personenstand aus den Niederlanden, NSDAP-Kartei mit Ortsangabe", link: (p) => "https://www.openarchieven.nl/search.php?lang=de&name=" + encodeURIComponent(fullName(p)),
+  async search(person, options) { return parseOpenArch(await vaultJson("https://api.openarch.nl/1.0/records/search.json?number_show=50&name=" + encodeURIComponent('"' + fullName(person) + '"') + (clean(person.residence) ? "&eventplace=" + encodeURIComponent(clean(person.residence)) : ""), options), person, this); }
+};
+
+/* Deutsche Biographie: Index von rund 1,3 Millionen Personen mit den Projekten, die sie führen. */
+export function parseBiographie(d, person, source, now = new Date()) {
+  const skip = /^(NDB\/ADB\/Index|Literaturnachweis|Werknachweis)/;
+  return { total: d.response?.numFound || 0, hits: (d.response?.docs || []).map((x) => {
+    const life = clean(x.r_flr).replace(/^(Lebensdaten|Wirkungsdaten)\s*/, "").replace(/\s*[–-]\s*/, "–"), c = /Wirkungsdaten/.test(x.r_flr || "") ? { pro: [], contra: [] } : compareYears(person, life), projects = [].concat(x.f_pids || []).filter((p) => !skip.test(p));
+    return find(source, person, now, { id: x.id, type: "object", title: x.defnam, date: life, details: [clean([].concat(x.r_leb || [])[0]), projects.length ? "Verzeichnet in: " + projects.slice(0, 9).join("; ") + (projects.length > 9 ? " und " + (projects.length - 9) + " weiteren" : "") : ""], institution: "Deutsche Biographie", reference: x.defgnd ? "GND " + x.defgnd : x.id, url: "https://www.deutsche-biographie.de/" + x.id + ".html", pro: c.pro, contra: c.contra });
+  }) };
+}
+const biographie = {
+  id: "deutschebiographie", name: "Deutsche Biographie", about: "Personenindex über mehr als hundert Projekte", link: (p) => "https://www.deutsche-biographie.de/search?name=" + encodeURIComponent(fullName(p)),
+  async search(person, options) { const word = (v) => clean(v).replace(/["\\]/g, " "), last = surnames(person).map((n) => 'r_nam:"' + word(n) + '"').join(" OR "), first = word(person.firstName).split(" ")[0]; return parseBiographie(await vaultJson("https://data.deutsche-biographie.de/beta/solr-open/?" + new URLSearchParams({ wt: "json", rows: "25", fl: "id,defgnd,defnam,r_flr,r_leb,f_pids", q: "(" + last + ")" + (first ? " AND r_nam:" + '"' + first + '"' : "") }), options), person, this); }
+};
+
+/* PMB: Personen der Wiener Moderne und ihrer Briefpartner. */
+export function parsePmb(d, person, source, now = new Date()) {
+  return { total: d.count || 0, hits: (d.results || []).map((x) => { const c = compareYears(person, x.start_date, x.end_date); return find(source, person, now, { id: String(x.id), type: "object", title: clean([x.first_name, x.name].filter(Boolean).join(" ")), date: c.life, details: [[].concat(x.profession || []).map((p) => p.label).filter(Boolean).slice(0, 4).join(", "), [].concat(x.collection || []).map((p) => p.label).filter(Boolean).slice(0, 5).join("; ")], institution: "PMB, Personen der Moderne Basis", reference: "PMB " + x.id, url: "https://pmb.acdh.oeaw.ac.at/entity/" + x.id + "/", pro: c.pro, contra: c.contra }); }) };
+}
+const pmb = {
+  id: "pmb", name: "PMB", about: "Personen der Moderne, Wien um 1900", link: () => "https://pmb.acdh.oeaw.ac.at/",
+  async search(person, options) { return parsePmb(await vaultJson("https://pmb.acdh.oeaw.ac.at/apis/api/entities/person/?format=json&name=" + encodeURIComponent(surnames(person)[0] || "") + (person.firstName ? "&first_name=" + encodeURIComponent(clean(person.firstName)) : ""), options), person, this); }
+};
+
 export const archiveSources = [
   ddb("archivportal", "Archivportal-D", "Landes-, Staats-, Kommunalarchive, Bundesarchiv", "sector_fct:sec_01", "https://www.archivportal-d.de/objekte?query="),
   kalliope, newspapers, a3340, germaniaSacra, factgrid, ehri, wikidata, wikisource,
   ddb("ddb", "Deutsche Digitale Bibliothek", "Bibliotheken, Museen, Mediatheken", "-sector_fct:sec_01", "https://www.deutsche-digitale-bibliothek.de/searchresults?query="),
-  museum, europeana, nara
+  museum, thulbCollections, biographie, openArch, pmb, europeana, nara
 ];
 
 const e = encodeURIComponent;
@@ -335,8 +382,7 @@ export const linkedArchives = [
   { id: "stolperhamburg", name: "Stolpersteine Hamburg", about: "Biografien", link: (p) => "https://stolpersteine-hamburg.de/suchergebnisse?search=" + e(last(p)), filled: true },
   { id: "doew", name: "DÖW Wien", about: "Österreichische Opfer der NS-Verfolgung", link: () => "https://www.doew.at/personensuche" },
   { id: "verlustlisten", name: "Verlustlisten 1914 bis 1919", about: "Gefallene, Verwundete und Vermisste", link: () => "https://des.genealogy.net/eingabe-verlustlisten/search" },
-  { group: "Biografien", id: "ndb", name: "Deutsche Biographie", about: "NDB und ADB", link: (p) => "https://www.deutsche-biographie.de/search?name=" + e(fullName(p)), filled: true },
-  { id: "saebi", name: "Sächsische Biografie", about: "Personen der sächsischen Geschichte, auch Naumburg-Zeitz", link: () => "https://saebi.isgv.de/" },
+  { group: "Biografien", id: "saebi", name: "Sächsische Biografie", about: "Personen der sächsischen Geschichte, auch Naumburg-Zeitz", link: () => "https://saebi.isgv.de/" },
   { id: "halensis", name: "Catalogus Professorum Halensis", about: "Lehrende in Halle und Wittenberg", link: () => "https://www.catalogus-professorum-halensis.de/" },
   { id: "lagis", name: "LAGIS Hessen", about: "Hessische Biografie", link: () => "https://www.lagis-hessen.de/" },
   { id: "hls", name: "Historisches Lexikon der Schweiz", about: "Personen und Familien", link: (p) => "https://hls-dhs-dss.ch/de/search/?text=" + e(fullName(p)), filled: true },
