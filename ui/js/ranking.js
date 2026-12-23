@@ -51,7 +51,7 @@ export function excerpt(abstract, terms, length = 230) {
 const languages = { de: "Deutsch", ger: "Deutsch", deu: "Deutsch", german: "Deutsch", deutsch: "Deutsch", en: "Englisch", eng: "Englisch", english: "Englisch", fr: "Französisch", fre: "Französisch", fra: "Französisch", it: "Italienisch", ita: "Italienisch", es: "Spanisch", spa: "Spanisch", la: "Latein", lat: "Latein", nl: "Niederländisch", dut: "Niederländisch", nld: "Niederländisch", pl: "Polnisch", pol: "Polnisch", ru: "Russisch", rus: "Russisch", cs: "Tschechisch", cze: "Tschechisch", ces: "Tschechisch", no: "Norwegisch", nor: "Norwegisch", nob: "Norwegisch", da: "Dänisch", dan: "Dänisch", sv: "Schwedisch", swe: "Schwedisch", ca: "Katalanisch", cat: "Katalanisch", ja: "Japanisch", jpn: "Japanisch", pt: "Portugiesisch", por: "Portugiesisch", hu: "Ungarisch", hun: "Ungarisch", fi: "Finnisch", fin: "Finnisch", gmh: "Mittelhochdeutsch", mul: "", und: "", zxx: "" };
 export const languageName = (code) => { const k = clean(code).toLowerCase().split(/[-_;,\s]/)[0]; return k in languages ? languages[k] : ""; };
 export const yearNumber = (x) => { const y = Number((/\d{4}/.exec(String(x.publicationYear || "")) || [])[0]); return y > 1400 && y < 2100 ? y : 0; };
-const personOf = (name) => { const { lastName, firstName } = splitName(String(name).replace(/[,;.]+$/, "")); if (!lastName || /\d/.test(lastName) || !firstName) return null; const label = lastName + ", " + firstName.replace(/\s*\(.*$/, ""); return [fold(lastName) + "|" + fold(firstName).charAt(0), label]; };
+const personOf = (name) => { const { lastName, firstName } = splitName(String(name).replace(/[,;.]+$/, "")); if (!lastName || /\d|^\(/.test(lastName) || !firstName) return null; const label = lastName + ", " + firstName.replace(/\s*\(.*$/, ""); return [fold(lastName) + "|" + fold(firstName).charAt(0), label]; };
 
 const readers = {
   katalog: (x) => (x.providers || [x.provider]).map((p) => [p, p]),
@@ -87,9 +87,12 @@ export function facet(results, name, chosen, tools) {
 export function yearBars(results, chosen, tools, most = 24) {
   const years = results.filter((x) => passes(x, chosen, tools, "jahr")).map(yearNumber).filter(Boolean);
   if (!years.length) return { bars: [], step: 10, unknown: 0 };
-  const from = Math.min(...years), to = Math.max(...years), step = [1, 5, 10, 20, 25, 50, 100].find((s) => Math.floor(to / s) - Math.floor(from / s) < most) || 100;
-  const bars = []; for (let y = Math.floor(from / step) * step; y <= to; y += step) bars.push({ from: y, to: y + step - 1, n: 0 });
-  years.forEach((y) => { bars[Math.floor(y / step) - Math.floor(from / step)].n += 1; });
+  // Einzelne sehr alte Titel würden alle Balken zusammendrücken: Sie kommen in den ersten.
+  years.sort((a, b) => a - b);
+  const from = years[Math.floor(years.length * 0.03)], to = years.at(-1), step = [1, 5, 10, 20, 25, 50, 100].find((s) => Math.floor(to / s) - Math.floor(from / s) < most) || 100, start = Math.floor(from / step) * step;
+  const bars = []; for (let y = start; y <= to; y += step) bars.push({ from: y, to: Math.min(y + step - 1, Math.max(to, y)), n: 0 });
+  years.forEach((y) => { bars[Math.max(0, Math.floor((y - start) / step))].n += 1; });
+  if (years[0] < start) Object.assign(bars[0], { from: years[0], early: start + step });
   return { bars, step };
 }
 

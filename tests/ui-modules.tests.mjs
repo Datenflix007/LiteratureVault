@@ -168,6 +168,7 @@ const checks = {
     assert.deepEqual(ranking.facet(list, "katalog", chosen, tools).map((v) => [v.key, v.n]), [["dnb", 2], ["haab", 1]]);
     assert.equal(ranking.filterHits(list, { jahr: [1900, 1909] }, tools).length, 2);
     const { bars, step } = ranking.yearBars(list, {}, tools); assert.equal(step, 5); assert.equal(bars.reduce((n, b) => n + b.n, 0), 3);
+    const old = ranking.yearBars([hit("1480"), ...Array.from({ length: 60 }, (_, i) => hit(String(1900 + i)))], {}, tools); assert.deepEqual([old.bars[0].from, old.bars[0].early, old.step], [1480, 1905, 5]);
     const t = ranking.catalogTotals(new Map([["dnb", { total: 86, n: 24 }], ["crossref", { total: 9707, n: 25 }], ["slub", { total: 25, n: 25 }], ["zdb", { total: 0, n: 0 }], ["ndl", { error: "429" }]]));
     assert.deepEqual([t.sum, t.atLeast, t.withHits, t.failed, t.rows[0].id, t.rows.at(-1).id], [111, true, 3, 1, "dnb", "crossref"]);
   },
