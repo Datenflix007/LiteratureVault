@@ -208,6 +208,8 @@ Handapparat als Titel ein, dann steht sie auch in der Fußnote. Die
 Texterkennung liest Fraktur oft falsch, und wie viele Zeitungen digitalisiert
 sind, schwankt stark: Der Verlauf ist ein Hinweis, keine Statistik.
 
+![Volltextsuche in Schulbüchern](docs/screenshots/recherche-volltexte.jpg)
+
 ### Eine Person in Archiven suchen
 
 **Recherche → Person in Archiven** fragt mehrere Bestände gleichzeitig ab:
