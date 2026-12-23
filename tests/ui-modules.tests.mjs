@@ -119,6 +119,7 @@ const checks = {
     assert.equal(press.pressQuery('"Paul Schultze-Naumburg" Heimatschutz -Brauerei', { place: "Halle (Saale)" }), 'plainpagefulltext:"Paul Schultze-Naumburg" AND plainpagefulltext:Heimatschutz AND place_of_distribution:"Halle (Saale)" AND NOT plainpagefulltext:Brauerei');
     assert.equal(press.pressQuery('x) OR (y:* AND'), 'plainpagefulltext:"x)" AND plainpagefulltext:"OR" AND plainpagefulltext:"(y:*" AND plainpagefulltext:"AND"');
     const id = "2QQU3RB7VWGZPGEMEFORVGTCT3M5ARPC-FILE_0005_DDB_FULLTEXT", r = press.parsePress({ response: { numFound: 3100, docs: [{ id, paper_title: "Hamburger Echo ; [...] ; Abend-Ausgabe", publication_date: "1929-06-07T12:00:00Z", place_of_distribution: ["Hamburg"] }] }, highlighting: { [id]: { plainpagefulltext: ["gewann <em>Schultze-Naumburg</em> Beachtung"] } } });
+    assert.deepEqual(r.pages[0].snippets, ["gewann <em>Schultze-Naumburg</em> Beachtung"]);
     assert.equal(r.pages[0].url, "https://www.deutsche-digitale-bibliothek.de/newspaper/item/2QQU3RB7VWGZPGEMEFORVGTCT3M5ARPC?issuepage=5");
     assert.match(press.pageLink("6VB5OGVLUCYBS3YYE6LXBMLDPX6IYLGD-DDB_FULLTEXT_00000006"), /issuepage=6$/);
     const item = press.pressItem(r.pages[0], "x");

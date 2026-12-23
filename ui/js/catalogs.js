@@ -150,7 +150,6 @@ export const catalogs = [
   pica("haab", "opac-de-32", "Herzogin Anna Amalia Bibliothek", "Weimar, Schwerpunkt 1750 bis 1850", "Bibliotheken"),
   pica("ulbhalle", "opac-de-3", "ULB Sachsen-Anhalt", "Halle, Landesbibliothek mit Regionalliteratur", "Bibliotheken"),
   pica("erfurt", "opac-de-547", "UB Erfurt und Forschungsbibliothek Gotha", "Thüringen, Frühe Neuzeit", "Bibliotheken"),
-  pica("stabi", "opac-de-1", "Staatsbibliothek zu Berlin", "Eine der größten Bibliotheken Europas", "Bibliotheken"),
   pica("swb", "swb", "K10plus Südwest (SWB)", "Baden-Württemberg, Saarland, Sachsen", "Bibliotheken", { root: "https://sru.bsz-bw.de/" }),
   pica("weimar", "opac-de-wim2", "Bauhaus-Universität Weimar", "Architektur, Städtebau, Design", "Bibliotheken"),
   pica("magdeburg", "opac-de-ma9", "UB Magdeburg", "Technik, Medizin, Geschichte", "Bibliotheken", { off: true }),

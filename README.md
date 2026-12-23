@@ -159,10 +159,10 @@ Titel aus mehreren Katalogen werden zusammengelegt.
 
 | Gruppe | Kataloge |
 | --- | --- |
-| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, Herzog August Bibliothek, SUB Göttingen, SLUB Dresden, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, SUDOC, Koninklijke Bibliotheek, Biblioteka Narodowa, Nasjonalbiblioteket, Harvard Library, LIBRIS (anfangs abgeschaltet), Open Library, ZDB, EZB |
-| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL, OpenAIRE |
-| Alte Drucke und Digitalisate | VD 17, VD 18, CERL Heritage of the Printed Book, IKAR (Landkarten), Deutsches Textarchiv, Internet Archive, Wikisource |
-| Fachdatenbanken | Zenon (Archäologie), ERIC (Bildung) und arXiv (Informatik), anfangs abgeschaltet |
+| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, Herzog August Bibliothek, SUB Göttingen, Bauhaus-Universität Weimar, K10plus Südwest (SWB), SLUB Dresden, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, SUDOC, Koninklijke Bibliotheek, Biblioteka Narodowa, Nasjonalbiblioteket, Harvard Library, LIBRIS (anfangs abgeschaltet), Open Library, ZDB, EZB; anfangs abgeschaltet: Hamburg, Kiel, Greifswald, Rostock, Schwerin, Hannover, Magdeburg |
+| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL, OpenAIRE, Digitale Bibliothek Thüringen, edoc der HU Berlin; Semantic Scholar anfangs abgeschaltet |
+| Alte Drucke und Digitalisate | VD 17, VD 18, CERL Heritage of the Printed Book, IKAR (Landkarten), Wellcome Collection, Deutsches Textarchiv, Internet Archive, Wikisource |
+| Fachdatenbanken | Zenon (Archäologie), EconBiz (Wirtschaft), ERIC (Bildung) und arXiv (Informatik), anfangs abgeschaltet |
 
 JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
 öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
@@ -170,17 +170,40 @@ Suchwörtern im Browser.
 
 ![Literatursuche mit Handapparat](docs/screenshots/recherche-literatur.png)
 
-### In alten Zeitungen suchen
+### Archivalien und Bilder zu einem Thema
 
-**Recherche → Zeitungen** durchsucht den Volltext des Deutschen Zeitungsportals.
-Mehrere Wörter müssen auf derselben Seite stehen, `"feste Wendung"` hält Wörter
-zusammen, `-Wort` schließt aus, `Wort*` steht für jede Endung. Das Diagramm zeigt,
-wann ein Begriff vorkam, ein Klick darauf grenzt den Zeitraum ein. Übernommene
-Seiten werden als Zeitung zitiert:
+**Recherche → Archivalien und Bilder** fragt mit einem Ort oder Thema
+Archivportal-D, Kalliope, die Sammlungen der ThULB Jena (Collections@UrMEL),
+museum-digital, Deutsche Digitale Bibliothek, Wikimedia Commons, EHRI, das
+Schwedische Reichsarchiv, Arachne und das Victoria and Albert Museum. Mit
+eigenem Schlüssel kommen Europeana und NARA dazu. **Personen am Ort** listet
+Einträge von Open Archives zu einem Ortsnamen, für deutsche Orte vor allem aus
+der NSDAP-Mitgliederkartei. Orte gleichen Namens stehen dort zusammen, und ein
+Eintrag ist nur ein Hinweis auf die Karte.
+
+### In Zeitungen und Volltexten suchen
+
+**Recherche → Zeitungen und Volltexte** durchsucht elf Bestände. Die Zahl hinter
+jedem Namen zeigt, wo es Treffer gibt.
+
+| Bestand | Inhalt |
+| --- | --- |
+| Deutschland | Deutsches Zeitungsportal, mit Verlauf und Ortsfilter |
+| Luxemburg | Luxemburger Wort, Escher Tageblatt und andere, nach Artikeln erschlossen |
+| Tschechien | Periodika der Nationalbibliothek Prag, darunter Bohemia |
+| Niederlande, Norwegen | Delpher und Nasjonalbiblioteket, auch deutsche Besatzungszeitungen |
+| Schulbücher | GEI-Digital, 1648 bis 1921 |
+| Börsenblatt, Gartenlaube, Textarchiv, Reichstag, Dingler | Korpora des DWDS |
+
+Mehrere Wörter müssen auf derselben Seite oder im selben Text stehen, `"feste
+Wendung"` hält Wörter zusammen, `-Wort` schließt aus, `Wort*` steht für jede
+Endung. Beim deutschen Bestand zeigt ein Diagramm, wann ein Begriff vorkam, ein
+Klick darauf grenzt den Zeitraum ein. Übernommene Seiten werden als Zeitung
+zitiert:
 
 > Süddeutsche Zeitung (Stuttgart), 10.06.1929, S. 11
 
-Die Überschrift des Artikels kennt das Portal nicht. Tragen Sie sie im
+Die Überschrift des Artikels kennt das deutsche Portal nicht. Tragen Sie sie im
 Handapparat als Titel ein, dann steht sie auch in der Fußnote. Die
 Texterkennung liest Fraktur oft falsch, und wie viele Zeitungen digitalisiert
 sind, schwankt stark: Der Verlauf ist ein Hinweis, keine Statistik.
@@ -189,7 +212,8 @@ sind, schwankt stark: Der Verlauf ist ein Hinweis, keine Statistik.
 
 **Recherche → Person in Archiven** fragt mehrere Bestände gleichzeitig ab:
 Archivportal-D und Deutsche Digitale Bibliothek, Kalliope (Briefe und
-Nachlässe), Deutsches Zeitungsportal, museum-digital, Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
+Nachlässe), Deutsches Zeitungsportal, museum-digital, Collections@UrMEL,
+Deutsche Biographie (Index von über hundert Projekten), Open Archives, PMB, Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
 Wikidata mit Stolpersteinen, Wikisource, Europeana, den NARA-Katalog und die
 NSDAP-Mitgliederkartei (NARA A3340). Weitere Datenbanken ohne freie
 Schnittstelle, etwa Arolsen Archives, invenio, Landesarchiv Sachsen-Anhalt und
