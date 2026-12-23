@@ -9,7 +9,9 @@ export const gndOf = (uri) => (/gnd\/([0-9]{5,}-?[0-9X]?)/i.exec(uri || "") || [
 export const personKey = (p) => (p.gnd ? "g" + p.gnd : "n" + fold(plainName(p.name)).replace(/ /g, "-"));
 /** „Franck, Hans (1879-1964)“ wird zu „Hans Franck“. */
 export function plainName(name) {
-  const bare = clean(String(name || "").replace(/\s*\([^)]*\d{3,4}[^)]*\)\s*$/, "").replace(/,\s*\d{3,4}\s*-\s*\d{0,4}$/, ""));
+  // Körperschaften unter den Briefpartnern: „Leipzig / Insel-Verlag (-)“.
+  const body = /^([^/,]+) \/ (.+?)(?:\s*\([^)]*\))?$/.exec(clean(name)); if (body) return clean(body[2]) + " (" + clean(body[1]) + ")";
+  const bare = clean(String(name || "").replace(/\s*\(\s*-\s*\)\s*$/, "").replace(/\s*\([^)]*\d{3,4}[^)]*\)\s*$/, "").replace(/,\s*\d{3,4}\s*-\s*\d{0,4}$/, ""));
   if (!bare.includes(",")) return bare;
   const { firstName, lastName } = splitName(bare);
   return clean(firstName + " " + lastName);
@@ -34,7 +36,7 @@ export function parseEntityFacts(d) {
   const label = (v) => list(v).map((x) => clean(x.preferredName || x.label || x)).filter(Boolean);
   const links = list(d.sameAs).map((s) => ({ name: s.collection?.name || "", url: s["@id"] })).filter((s) => s.name && /^https?:/.test(s.url));
   return {
-    gnd: gndOf(d["@id"]), name: clean(d.preferredName), kind: d["@type"] === "person" || !d["@type"] ? "person" : "org",
+    gnd: gndOf(d["@id"]), name: clean(d.preferredName).replace(/^(.+) (\S+), (Graf|Gräfin|Freiherr|Freifrau|Freiin|Fürst|Fürstin|Herzog|Herzogin|Prinz|Prinzessin|Baron|Baronin)$/, "$1 $3 $2"), kind: d["@type"] === "person" || !d["@type"] ? "person" : "org",
     placeIds: Object.fromEntries([d.placeOfBirth, d.placeOfDeath, d.placeOfActivity].flatMap(list).map((x) => [clean(x.preferredName), gndOf(x["@id"])]).filter(([n, g]) => n && g)),
     born: { date: isoDate(d.dateOfBirth), place: label(d.placeOfBirth)[0] || "" }, died: { date: isoDate(d.dateOfDeath), place: label(d.placeOfDeath)[0] || "" },
     gender: /female/.test(d.gender?.["@id"]) ? "w" : /male/.test(d.gender?.["@id"]) ? "m" : "", jobs: label(d.professionOrOccupation), places: label(d.placeOfActivity), degree: label(d.academicDegree), variants: label(d.variantName),
@@ -154,10 +156,12 @@ export async function fetchPerson(gnd, { progress = () => {}, signal } = {}) {
   ]);
   const kalliope = [...new Map([...(sent?.letters || []), ...(got?.letters || [])].map((l) => [l.id, l])).values()], digital = edited?.letters || [];
   const years = tally([...kalliope, ...digital].map((l) => l.year)).sort((a, b) => a[0] - b[0]);
+  // Für Zeiträume je Briefpartner zählen nur Jahre zu Lebzeiten; Digitalisate tragen oft das Jahr der Aufnahme.
+  const first = Number((/\d{4}/.exec(base.born.date) || [])[0]) || 0, last = Number((/\d{4}/.exec(base.died.date) || [])[0]) || 9999, sane = (l) => (l.year && (l.year < first || l.year > last) ? { ...l, year: 0 } : l);
   const holdings = new Map();
   kalliope.forEach((l) => { const k = l.institution; const h = holdings.get(k) || { institution: k, n: 0, names: new Map() }; h.n += 1; if (l.holding) h.names.set(l.holding, l.holdingUrl); holdings.set(k, h); });
   return {
-    ...base, relations: mergeRelations([...base.relations, ...(wikidata || []), ...letterRelations(kalliope, gnd, "Kalliope"), ...letterRelations(digital, gnd, "correspSearch")]),
+    ...base, relations: mergeRelations([...base.relations, ...(wikidata || []), ...letterRelations(kalliope.map(sane), gnd, "Kalliope"), ...letterRelations(digital.map(sane), gnd, "correspSearch")]),
     letters: { sent: sent?.total || 0, got: got?.total || 0, read: kalliope.length, edited: edited?.total || 0, editedRead: digital.length, years, places: letterPlaces([...kalliope, ...digital], gnd), holdings: [...holdings.values()].filter((h) => h.institution).sort((a, b) => b.n - a.n).slice(0, 12).map((h) => ({ institution: h.institution, n: h.n, names: [...h.names].slice(0, 6) })), editions: tally(digital.map((l) => l.holding)).slice(0, 5) },
     issues, at: new Date().toISOString()
   };

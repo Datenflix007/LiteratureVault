@@ -27,9 +27,9 @@ export const wider = (name) => { const m = /^[^(]+\((.+)\)$/.exec(clean(name)); 
 export async function locate(name, gnd = "", options = {}) {
   const found = (d, extra = {}) => { const p = pointOf(d); return p && { name, lon: p[0], lat: p[1], gnd: gndOf(d.id) || gnd, as: clean(d.preferredName), ...extra }; };
   if (gnd) { const hit = found(await vaultJson("https://lobid.org/gnd/" + gnd + ".json", options).catch(() => null)); if (hit) return hit; }
-  const search = async (n) => choosePlace(n, (await vaultJson("https://lobid.org/gnd/search?q=" + encodeURIComponent('preferredName:"' + n.replace(/"/g, "") + '"') + "&filter=type:PlaceOrGeographicName&size=40&format=json", options)).member);
-  const hit = found(await search(name), { guess: !gnd }); if (hit) return hit;
-  const outer = wider(name); if (!outer) return { name, none: true };
+  const search = async (n, variants = false) => choosePlace(n, (await vaultJson("https://lobid.org/gnd/search?q=" + encodeURIComponent((variants ? "variantName" : "preferredName") + ':"' + n.replace(/"/g, "") + '"') + "&filter=type:PlaceOrGeographicName&size=40&format=json", options)).member);
+  const hit = found((await search(name)) || (await search(name, true)), { guess: !gnd }); if (hit) return hit;
+  const outer = wider(name) || (plainPlace(name) === clean(name) ? "" : plainPlace(name)); if (!outer) return { name, none: true };
   const near = await locate(outer, "", options); return near.none ? { name, none: true } : { ...near, name, near: outer };
 }
 
@@ -44,14 +44,19 @@ export function placeEvents(p) {
     for (const place of new Set([...(p.places || []), p.died?.place, p.born?.place].filter(Boolean))) if ((" " + fold(part) + " ").includes(" " + fold(bare(place)) + " ")) { add(place, y, "Lebenslauf", clean(part)); dated.add(placeKey(place)); }
   }
   for (const place of p.places || []) if (!dated.has(placeKey(place)) && place !== p.born?.place) add(place, 0, "wirkte", "Wirkungsort laut GND");
-  for (const l of p.letters?.places || []) add(l.place, l.year, "Brief", (l.n === 1 ? "ein Brief" : l.n + " Briefe") + (l.to.length ? " an " + l.to.slice(0, 3).join(", ") + (l.to.length > 3 ? " und andere" : "") : ""), l.n);
+  // Jahre außerhalb der Lebenszeit sind Kopien, Digitalisate oder Tippfehler.
+  const from = year(p.born?.date), to = year(p.died?.date) || 9999;
+  for (const l of p.letters?.places || []) if (l.year >= from && l.year <= to) add(l.place, l.year, "Brief", (l.n === 1 ? "ein Brief" : l.n + " Briefe") + (l.to.length ? " an " + l.to.slice(0, 3).join(", ") + (l.to.length > 3 ? " und andere" : "") : ""), l.n);
   add(p.died?.place, year(p.died?.date), "gestorben", "gestorben");
   return out.sort((a, b) => (a.year || 9999) - (b.year || 9999));
 }
+/** „Saaleck b. Kösen“, „Sellin auf Rügen“ und „München u.a.“ auf den Ortsnamen kürzen. */
+export const plainPlace = (name) => clean(name).replace(/\s+(?:u\.\s?a\.|b\.|bei|auf|am|an der|a\.\s?d\.|a\.|i\.|in|im|und)(?=\s|$).*$/, "").replace(/\s*[/;,].*$/, "") || clean(name);
 /** Schreibweisen desselben Ortes zusammenziehen: „Saaleck“ im Brief ist „Saaleck (Bad Kösen)“ der GND. */
 export function knownPlace(name, p) {
   const all = [p.born?.place, p.died?.place, ...(p.places || [])].filter(Boolean);
-  return all.find((x) => fold(x) === fold(name)) || all.find((x) => fold(x.replace(/\s*\(.*$/, "")) === fold(name)) || name;
+  const short = fold(plainPlace(name)), bare = (x) => fold(x.replace(/\s*\(.*$/, ""));
+  return all.find((x) => fold(x) === fold(name)) || all.find((x) => bare(x) === fold(name)) || all.find((x) => bare(x) === short) || name;
 }
 
 /* --- Grundkarte ----------------------------------------------------------- */

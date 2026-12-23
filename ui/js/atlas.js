@@ -34,7 +34,7 @@ export function wanted(people, places) {
 
 export function atlasView(root, { people, doc, state: s, go, onLeave }) {
   const places = (doc.data.places ||= {}); s.colors ||= []; s.colors = s.colors.filter((id) => people.some((p) => personKey(p) === id));
-  if (!s.colors.length) s.colors = [...people].sort((a, b) => placeEvents(b).length - placeEvents(a).length).slice(0, COLORS).map(personKey);
+  if (!s.colors.length) s.colors = people.filter((p) => placeEvents(p).length).slice(0, COLORS).map(personKey);
   const cls = (id) => { const i = s.colors.indexOf(id); return i < 0 ? "p0" : "p" + (i + 1); };
   const span = () => { const ys = people.flatMap((p) => placeEvents(p).map((e) => e.year)).filter(Boolean); return ys.length ? [Math.min(...ys), Math.max(...ys)] : null; };
   const years = span(); if (s.mapYear && years) s.mapYear = Math.min(years[1], Math.max(years[0], s.mapYear));

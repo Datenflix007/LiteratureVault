@@ -11,7 +11,7 @@ export const eras = [[1700, 1806, "Altes Reich"], [1806, 1815, "Napoleonische Ze
 
 /** Zahlen für eine Zeile. Fehlt ein Lebensdatum, reicht die Linie bis zum letzten Beleg. */
 export function lifeRow(p, material = []) {
-  const born = yearOf(p.born?.date), died = yearOf(p.died?.date), letters = (p.letters?.years || []).filter(([y]) => y > 1000);
+  const born = yearOf(p.born?.date), died = yearOf(p.died?.date), letters = (p.letters?.years || []).filter(([y]) => y > 1000 && y >= born && (!died || y <= died + 3));
   const works = titlesBy(p, material).filter((i) => yearOf(String(i.year)) > 1000).map((i) => ({ year: yearOf(String(i.year)), id: i.id, title: i.title, kind: i.kind }));
   const events = lifeEvents(p.info).events.map(([y, t]) => ({ year: yearOf(y), when: y, text: t }));
   const lived = [...letters.map(([y]) => y), ...events.map((e) => e.year), ...works.map((w) => w.year)].filter((y) => (!born || y >= born) && (!died || y <= died));

@@ -48,7 +48,7 @@ export function buildGraph(people, material, { show = kinds, min = 1 } = {}) {
     for (const r of p.relations || []) {
       if (!show[r.kind] || (r.kind === "letters" && r.count < min && !people.some((q) => personKey(q) === personKey(r) || fold(q.name) === fold(r.name)))) continue;
       const label = r.kind === "letters" ? r.count + (r.count === 1 ? " Brief" : " Briefe") + (r.years?.length ? ", " + (r.years[0] === r.years[1] ? r.years[0] : r.years.join("–")) : "") : r.label;
-      link(me, node(r, { org: r.kind === "org" }), r.kind, label, r.count || 1, r.source, r.byYear && Object.keys(r.byYear).length ? r.byYear : null);
+      link(me, node(r, { org: r.kind === "org" || (r.kind === "letters" && !r.gnd && /\)$/.test(r.name)) }), r.kind, label, r.count || 1, r.source, r.byYear && Object.keys(r.byYear).length ? r.byYear : null);
     }
   }
   if (show.title) {

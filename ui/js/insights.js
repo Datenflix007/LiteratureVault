@@ -14,6 +14,8 @@ export function discover(people) {
   const isCore = (r) => byKey.has(personKey(r)) || names.has(fold(r.name));
   const push = (kind, weight, title, text, extra = {}) => out.push({ kind, weight, title, text, ...extra });
 
+  const from = (list) => [...new Set(list.flatMap((l) => l.flatMap((x) => String(x.r.source || "").split(", "))))].filter(Boolean).join(", ");
+
   // Wer taucht bei mehreren auf, ohne selbst aufgenommen zu sein?
   const shared = new Map();
   for (const p of people) for (const r of p.relations || []) {
@@ -26,10 +28,10 @@ export function discover(people) {
     const list = [...ties.values()], who = list.map((l) => l[0].p.name);
     if (r.kind === "org") {
       const spans = list.map((l) => ({ p: l[0].p, s: l.map((x) => spanOf(x.r.label)).find(Boolean) })), dated = spans.filter((x) => x.s), clash = dated.length > 1 && dated.slice(1).every((x) => x.s[0] <= dated[0].s[1] && x.s[1] >= dated[0].s[0]);
-      push("org", ties.size * 3 + (clash ? 4 : 0), r.name, all(list.map((l) => l[0].p.name + " (" + l[0].r.label.replace(/^Institution$/, "verbunden") + ")")) + "." + (clash ? " Die Zeiträume überschneiden sich." : ""), { people: list.map((l) => l[0].p.id), source: [...new Set(list.flatMap((l) => l.map((x) => x.r.source)))].join(", ") });
+      push("org", ties.size * 3 + (clash ? 4 : 0), r.name, all(list.map((l) => l[0].p.name + " (" + l[0].r.label.replace(/^Institution$/, "verbunden") + ")")) + "." + (clash ? " Die Zeiträume überschneiden sich." : ""), { people: list.map((l) => l[0].p.id), source: from(list) });
     } else if (!isCore(r)) {
       const n = list.reduce((s, l) => s + l.reduce((q, x) => q + (x.r.count || 1), 0), 0);
-      push("bridge", ties.size * 10 + Math.min(9, n / 3), r.name + " verbindet " + all(who), all(list.map((l) => l[0].p.name + ": " + l.map((x) => (x.r.kind === "letters" ? x.r.count + (x.r.count === 1 ? " Brief" : " Briefe") + (x.r.years?.length ? " (" + [...new Set(x.r.years)].join("–") + ")" : "") : x.r.label)).join(", "))) + ".", { people: list.map((l) => l[0].p.id), add: { name: r.name, gnd: r.gnd || "" }, source: [...new Set(list.flatMap((l) => l.map((x) => x.r.source)))].join(", ") });
+      push("bridge", ties.size * 10 + Math.min(9, n / 3), r.name + " verbindet " + all(who), all(list.map((l) => l[0].p.name + ": " + l.map((x) => (x.r.kind === "letters" ? x.r.count + (x.r.count === 1 ? " Brief" : " Briefe") + (x.r.years?.length ? " (" + [...new Set(x.r.years)].join("–") + ")" : "") : x.r.label)).join(", "))) + ".", { add: { name: r.name, gnd: r.gnd || "" }, source: from(list) });
     }
   }
 
