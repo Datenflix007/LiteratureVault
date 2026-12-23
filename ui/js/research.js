@@ -96,10 +96,11 @@ function literature(root, context, preset) {
     let timer = 0;
     const outside = searchCatalogs(list.filter((c) => !c.server), request, { limit: 25, offset: request.offset, signal, onDone: (c, r) => { done(c.id, { total: r.total, n: r.items?.length, error: r.error }); if (r.items) buffer.push(...r.items); clearTimeout(timer); timer = setTimeout(score, 250); current().redraw(); } });
     const inside = (async () => {
-      for (const c of list.filter((x) => x.server)) {
+      const waiting = list.filter((x) => x.server);
+      await Promise.all([0, 1].map(async () => { while (waiting.length) { const c = waiting.shift();
         if (signal.aborted) return;
         try { const r = await api(projectId ? "/api/projects/" + projectId + "/research/search" : "/api/research/search", { method: "POST", signal, body: { ...request, providers: [c.id] } }); done(c.id, { total: r.totalAvailable, n: r.results.length, error: r.errors?.[0]?.message }); add(r.results); } catch (error) { if (error.name === "AbortError") return; done(c.id, { error: error.message }); }
-      }
+      } }));
     })();
     await Promise.all([outside, inside]); clearTimeout(timer); await score();
     if (mine === s.run) { s.busy = false; s.waiting.clear(); current().redraw(); drawChips(); }

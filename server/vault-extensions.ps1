@@ -89,6 +89,31 @@ function Start-VaultFetch {
     $script:FetchJobs.Add([PSCustomObject]@{ shell = $shell; handle = $shell.BeginInvoke() })
 }
 
+$script:ResearchPool = $null
+$script:ResearchCacheLock = [object]::new()
+
+# Suche in den Katalogen des Servers, ohne die Oberfläche anzuhalten.
+function Start-VaultResearch {
+    param($Context, $Request, $Project = $null)
+    if (-not $script:ResearchPool) {
+        $script:ResearchPool = [runspacefactory]::CreateRunspacePool(1, 4)
+        $script:ResearchPool.Open()
+        $script:ResearchWorker = Get-Content -LiteralPath (Join-Path (Join-Path $ScriptDir 'server') 'research-worker.ps1') -Raw -Encoding UTF8
+        $script:ResearchFunctions = @{}
+        foreach ($name in @('Get-BodyValue', 'Test-BodyProperty', 'Import-EnvFile', 'Get-StoragePath', 'Ensure-StorageRoot')) { $script:ResearchFunctions[$name] = (Get-Item -Path "function:$name").ScriptBlock.ToString() }
+    }
+    foreach ($job in @($script:FetchJobs | Where-Object { $_.handle.IsCompleted })) {
+        try { $job.shell.EndInvoke($job.handle) | Out-Null } catch { }
+        $job.shell.Dispose()
+        [void]$script:FetchJobs.Remove($job)
+    }
+    Add-CorsHeaders $Context
+    $shell = [powershell]::Create()
+    $shell.RunspacePool = $script:ResearchPool
+    [void]$shell.AddScript($script:ResearchWorker).AddArgument($Context).AddArgument($Request).AddArgument($Project).AddArgument($ScriptDir).AddArgument($script:ResearchFunctions).AddArgument($script:ResearchCacheLock)
+    $script:FetchJobs.Add([PSCustomObject]@{ shell = $shell; handle = $shell.BeginInvoke() })
+}
+
 # --- Projektdokumente ------------------------------------------------------
 # Handapparat, Text und Werkverzeichnis liegen als eigene JSON-Dateien im
 # synchronisierten Ordner. Der Inhalt wird unverändert gespeichert. Die Revision

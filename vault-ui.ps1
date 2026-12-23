@@ -1844,7 +1844,7 @@ function Handle-Api {
         if ($Path -eq "/api/research/search" -and $method -eq "POST") {
             $request = New-ResearchRequest (Read-JsonBody $Context.Request)
             if (-not (Get-ResearchQueryText $request)) { throw "Bitte mindestens einen Suchbegriff, DOI, ISBN oder eine ISSN eingeben." }
-            Send-Json $Context (Invoke-ResearchSearch $request)
+            Start-VaultResearch $Context $request
             return
         }
         if ($Path -eq "/api/projects" -and $method -eq "GET") {
@@ -1877,7 +1877,7 @@ function Handle-Api {
         if ($Path -match "^/api/projects/([a-f0-9]{32})/research/search$" -and $method -eq "POST") {
             $request = New-ResearchRequest (Read-JsonBody $Context.Request)
             if (-not (Get-ResearchQueryText $request)) { throw "Bitte mindestens einen Suchbegriff, DOI, ISBN oder eine ISSN eingeben." }
-            Send-Json $Context (Invoke-ResearchSearch $request (Get-ProjectById $matches[1]))
+            Start-VaultResearch $Context $request (Get-ProjectById $matches[1])
             return
         }
         if ($Path -match "^/api/projects/([a-f0-9]{32})/research/classifications/([a-f0-9]{40})$" -and $method -eq "PATCH") {

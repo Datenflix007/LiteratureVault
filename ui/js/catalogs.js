@@ -182,9 +182,10 @@ export const elsewhere = [
   ["ANNO (Zeitungen Österreichs)", (q) => "https://anno.onb.ac.at/anno-suche#searchMode=simple&query=" + E(q)], ["Library of Congress", (q) => "https://www.loc.gov/search/?q=" + E(q)], ["Handschriftenportal", (q) => "https://handschriftenportal.de/search?q=" + E(q)], ["Deutsche Inschriften Online", (q) => "https://www.inschriften.net/suche.html?tx_hisodat_search%5Bsearchterm%5D=" + E(q)], ["Regesta Imperii OPAC", () => "http://opac.regesta-imperii.de/"], ["Karlsruher Virtueller Katalog", () => "https://kvk.bibliothek.kit.edu/"]
 ];
 
-/* Der Browser hält höchstens sechs Verbindungen zum lokalen Server. Deshalb kommen die zuletzt
+/* Der Browser hält höchstens sechs Verbindungen zum lokalen Server: drei hier, zwei für die Kataloge
+   des Servers, eine bleibt für die Oberfläche frei. Deshalb kommen die zuletzt
    schnellen Kataloge zuerst dran, und die Wartezeit zählt erst ab der eigentlichen Anfrage. */
-const PARALLEL = 5, pace = { read() { try { return JSON.parse(localStorage.getItem("vault.katalogtempo")) || {}; } catch { return {}; } }, save(id, ms) { try { const t = pace.read(); t[id] = Math.round(t[id] ? (t[id] + ms) / 2 : ms); localStorage.setItem("vault.katalogtempo", JSON.stringify(t)); } catch { /* ohne Speicher bleibt die Reihenfolge */ } } };
+const PARALLEL = 3, pace = { read() { try { return JSON.parse(localStorage.getItem("vault.katalogtempo")) || {}; } catch { return {}; } }, save(id, ms) { try { const t = pace.read(); t[id] = Math.round(t[id] ? (t[id] + ms) / 2 : ms); localStorage.setItem("vault.katalogtempo", JSON.stringify(t)); } catch { /* ohne Speicher bleibt die Reihenfolge */ } } };
 
 /** Alle gewählten Kataloge, mehrere zugleich. `onDone` meldet jede Antwort, sobald sie da ist. */
 export async function searchCatalogs(chosen, request, { limit = 25, offset = 0, signal, timeout = 20000, onDone } = {}) {
