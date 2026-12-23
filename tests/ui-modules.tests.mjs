@@ -123,6 +123,8 @@ const checks = {
     const item = press.pressItem(r.pages[0], "x");
     assert.equal(cite.formatFull(item, { ...cite.citeDefaults, archiveUrls: false }), "Hamburger Echo, 07.06.1929, S. 5");
     assert.equal(cite.formatFull({ ...item, title: "Kunst und Rasse", authors: ["Meier, Hans"] }, { ...cite.citeDefaults, archiveUrls: false }), "Meier, Hans: Kunst und Rasse, in: Hamburger Echo, 07.06.1929, S. 5");
+    assert.equal(cite.formatFull({ ...item, container: "Süddeutsche Zeitung", title: "Süddeutsche Zeitung vom 10.6.1929", place: "Stuttgart" }, { ...cite.citeDefaults, archiveUrls: false }), "Süddeutsche Zeitung (Stuttgart), 07.06.1929, S. 5");
+    assert.match(press.excerpt("x ".repeat(200) + "der <em>Name</em> steht hier " + "y ".repeat(300)), /^… x .*<em>Name<\/em>.* …$/);
     assert.equal(cite.missingFields(item).length, 0);
     // Zwei Ausgaben derselben Zeitung sind zwei Quellen, auch wenn die Titel fast gleich lauten.
     assert.equal(smart.indexMaterial([item])({ ...item, title: "Hamburger Echo vom 8.6.1929", url: item.url + "0" }), null);

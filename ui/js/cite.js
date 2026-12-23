@@ -53,7 +53,7 @@ function archival(ref, settings) {
 /** Zeitungsseite: „Hamburger Echo, 07.06.1929, S. 5“, mit Artikelüberschrift, sobald eine eingetragen ist. */
 function newspaper(ref, settings) {
   const bare = !ref.title || (ref.container && ref.title.startsWith(ref.container)), author = people(ref, settings);
-  const main = (author ? author + ": " : "") + join([bare ? "" : settings.citationStyle === "germania" ? ref.title : "„" + ref.title + "“", (bare ? "" : "in: ") + (ref.container || "[Zeitung fehlt]"), day(ref.date) || ref.year, pagesOf(ref.pages)]);
+  const main = (author ? author + ": " : "") + join([bare ? "" : settings.citationStyle === "germania" ? ref.title : "„" + ref.title + "“", (bare ? "" : "in: ") + (ref.container ? ref.container + (ref.place && !fold(ref.container).includes(fold(ref.place.replace(/\s*\(.*$/, ""))) ? " (" + ref.place.replace(/\s*\(.*$/, "") + ")" : "") : "[Zeitung fehlt]"), day(ref.date) || ref.year, pagesOf(ref.pages)]);
   return settings.archiveUrls && ref.url ? main + ", online: " + ref.url + (ref.accessed || ref.provenance?.retrievedAt ? " (abgerufen am " + day(ref.accessed || ref.provenance.retrievedAt) + ")" : "") : main;
 }
 

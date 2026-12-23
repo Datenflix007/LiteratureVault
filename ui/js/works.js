@@ -6,7 +6,7 @@ import { bestNameMatch, clean, fold, nameSimilarity, similarity } from "./names.
 export const decode = (text) => text.replace(/<[^>]+>/g, "").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
 export const tidy = (value) => clean(value).replace(/[\u0098\u009c]/g, "").replace(/^[\s,;:/]+|[\s,;:/]+$/g, "");
-export const imprintText = (values) => values.map((v) => clean(v.replace(/\[s\. ?[ln]\.\]\s*@?;?/gi, " ").replace(/\s@;?/g, ";"))).filter(Boolean).join("; ");
+export const imprintText = (values) => values.map((v) => clean(v.replace(/\[s\. ?[ln]\.\]\s*@?;?/gi, " ").replace(/\s@;?/g, ";")).replace(/[\s:;,]+$/, "")).filter(Boolean).join("; ");
 export const yearOf = (value) => Number((/(?<!\d)(1[4-9]\d{2}|20\d{2})(?!\d)/.exec(value || "") || [])[1]) || null;
 const tidyTitle = (value) => fold(value).replace(/\b(der|die|das|ein|eine|the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
 

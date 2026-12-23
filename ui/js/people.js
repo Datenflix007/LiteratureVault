@@ -89,7 +89,7 @@ export function parseCorresp(d) {
 export function impossible(r, p) {
   const born = Number((/\d{4}/.exec(p.born?.date || "") || [])[0]) || 0, died = Number((/\d{4}/.exec(p.died?.date || "") || [])[0]) || 0, [b, d] = r.lived || [0, 0];
   if (r.kind !== "work") return "";
-  return born && d && d < born ? "starb " + d + ", vor der Geburt von " + p.name : died && b && b > died ? "geboren " + b + ", nach dem Tod von " + p.name : "";
+  return born && d && d < born ? "starb " + d + ", vor der Geburt von " + p.name : born && d && /^Schüler von/.test(r.label) && d < born + 8 ? "starb " + d + ", als " + p.name + " " + (d - born) + (d - born === 1 ? " Jahr" : " Jahre") + " alt war" : died && b && b > died ? "geboren " + b + ", nach dem Tod von " + p.name : "";
 }
 
 /** Briefe zu Beziehungen zusammenfassen: je Gegenüber Anzahl, Richtung und Zeitraum. */

@@ -29,7 +29,7 @@ export function inYear(rows, year) {
 export function drawLives(rows, people, width) {
   const live = rows.filter((r) => r.from).sort((a, b) => a.from - b.from), narrow = width < 640, left = narrow ? 8 : 190, right = 14, top = 34, step = narrow ? 82 : 66;
   if (!live.length) return { svg: "", live, height: 0 };
-  const first = Math.floor((Math.min(...live.map((r) => r.from)) - 2) / 10) * 10, last = Math.ceil((Math.max(...live.map((r) => Math.max(r.to, ...r.works.map((w) => w.year), ...r.letters.map(([y]) => y)))) + 2) / 10) * 10;
+  const first = Math.floor((Math.min(...live.map((r) => r.from)) - 2) / 10) * 10, last = Math.ceil((Math.max(...live.map((r) => Math.max(r.to, ...r.works.map((w) => Math.min(w.year, r.to + 10)), ...r.letters.map(([y]) => y)))) + 2) / 10) * 10;
   const x = (y) => left + ((y - first) / (last - first)) * (width - left - right), height = top + live.length * step + 26, mid = (i) => top + i * step + (narrow ? 52 : 38), span = last - first, tick = [5, 10, 20, 50, 100].find((t) => ((width - left) / span) * t > 46) || 100;
   const most = Math.max(1, ...live.flatMap((r) => r.letters.map(([, n]) => n))), unit = Math.max(1.5, ((width - left - right) / span) * 0.72);
   let svg = '<svg viewBox="0 0 ' + width + " " + height + '" width="' + width + '" height="' + height + '" role="group" aria-label="Zeitleiste mit ' + live.length + ' Lebenslinien">';
@@ -48,7 +48,8 @@ export function drawLives(rows, people, width) {
     svg += '<line class="span' + (open ? " open" : "") + '" x1="' + x(r.from).toFixed(1) + '" x2="' + end.toFixed(1) + '" y1="' + y + '" y2="' + y + '"/>';
     r.events.forEach((e) => { svg += '<circle class="stop" cx="' + x(e.year).toFixed(1) + '" cy="' + y + '" r="4.5" data-tip="' + esc(e.when + "\n" + r.name + "\n" + e.text) + '"/>'; });
     const stack = new Map();
-    r.works.forEach((w) => { const n = stack.get(w.year) || 0; stack.set(w.year, n + 1); if (n < 3) svg += '<rect class="' + (w.kind === "source" ? "c-source" : "c-lit") + ' piece" x="' + (x(w.year) - 3.5).toFixed(1) + '" y="' + (y + 8 + n * 6) + '" width="7" height="4.5" rx="1" data-item="' + esc(w.id) + '" data-tip="' + esc(w.year + (r.died && w.year > r.died ? ", nach dem Tod erschienen" : "") + "\n" + clean(w.title)) + '"/>'; });
+    // Nachdrucke lange nach dem Tod würden die Achse strecken und bleiben weg.
+    r.works.filter((w) => w.year <= last).forEach((w) => { const n = stack.get(w.year) || 0; stack.set(w.year, n + 1); if (n < 3) svg += '<rect class="' + (w.kind === "source" ? "c-source" : "c-lit") + ' piece" x="' + (x(w.year) - 3.5).toFixed(1) + '" y="' + (y + 8 + n * 6) + '" width="7" height="4.5" rx="1" data-item="' + esc(w.id) + '" data-tip="' + esc(w.year + (r.died && w.year > r.died ? ", nach dem Tod erschienen" : "") + "\n" + clean(w.title)) + '"/>'; });
     svg += "</g>";
   });
   return { svg: svg + '<g class="hair" hidden><line y1="24" y2="' + (height - 24) + '"/><text y="' + (height - 8) + '" text-anchor="middle"></text></g></svg>', live, height, yearAt: (px) => Math.round(first + ((px - left) / (width - left - right)) * span), xOf: x, first, last };
