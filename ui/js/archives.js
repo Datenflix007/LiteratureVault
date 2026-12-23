@@ -366,6 +366,17 @@ export const archiveSources = [
   museum, thulbCollections, biographie, openArch, pmb, europeana, nara
 ];
 
+export const archiveGroups = ["Akten, Briefe und Handschriften", "Lexika und Personenindizes", "NS-Zeit", "Zeitungen, Museen und Bilder"];
+const archiveHome = { kalliope: 0, archivportal: 0, thulbsammlungen: 0, germaniasacra: 1, factgrid: 1, wikidata: 1, wikisource: 1, deutschebiographie: 1, pmb: 1, a3340: 2, openarch: 2, ehri: 2, nara: 2 };
+export const archiveGroupOf = (a) => archiveGroups[archiveHome[a.id] ?? 3];
+export const archiveSpaces = [
+  { id: "alles", name: "Alles", hint: "Alle Bestände", has: () => true },
+  { id: "archive", name: "Archive und Briefe", hint: "Akten, Nachlässe, Briefe", has: (a) => a.group === archiveGroups[0] },
+  { id: "wer", name: "Wer war das?", hint: "Lebensdaten und Nachweise, um eine Person zu bestimmen", has: (a) => a.group === archiveGroups[1] || a.id === "kalliope" },
+  { id: "ns", name: "NS-Zeit", hint: "Mitgliederkartei, Verfolgung, amerikanische Beuteakten", has: (a) => a.group === archiveGroups[2] || a.id === "wikidata" },
+  { id: "bilder", name: "Presse und Bilder", hint: "Zeitungen, Museen, Fotos", has: (a) => a.group === archiveGroups[3] }
+];
+
 const e = encodeURIComponent;
 const last = (p) => surnames(p)[0] ?? "";
 /** Ohne offene Schnittstelle: nur verlinkt, nichts wird dort ausgelesen. */

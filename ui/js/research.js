@@ -2,7 +2,7 @@
 import { $, $$, area, copy, count, dialog, download, esc, fail, field, fileName, href, icon, menu, toast } from "./ui.js";
 import { api } from "./net.js";
 import { loadMaterial, patchProject, projectById, state, vaultDocument } from "./store.js";
-import { archiveSources, linkedArchives, requestLetters } from "./archives.js";
+import { archiveGroupOf, archiveGroups, archiveSources, archiveSpaces, linkedArchives, requestLetters } from "./archives.js";
 import { clean, emptyPerson, fold, fullName, nameVariants, splitName, surnames } from "./names.js";
 import { dedupe, findAuthors, typeNames, workSources, worksCsv } from "./works.js";
 import { collectJournal, journalFromFiles, knownJournals, natural, readJournalInput, register, searchThulbJournals } from "./journals.js";
@@ -10,7 +10,8 @@ import { indexMaterial, searchSuggestions } from "./smart.js";
 import { evidence, newItem, openItem, originLine, take } from "./material.js";
 import { topicView } from "./topics.js";
 import { pressView } from "./press.js";
-import { catalogs as moreCatalogs, elsewhere, groups, plainQuery, searchCatalogs } from "./catalogs.js";
+import { chooser } from "./chooser.js";
+import { catalogs as moreCatalogs, elsewhere, groupOf, groups, plainQuery, searchCatalogs, spaces } from "./catalogs.js";
 
 export const modes = { literatur: "Literatur", archivalien: "Archivalien und Bilder", personen: "Person in Archiven", zeitungen: "Zeitungen und Volltexte", werke: "Werke einer Person", zeitschriften: "Zeitschriften" };
 // Suchstände überleben den Wechsel zwischen den Reitern.
@@ -38,8 +39,8 @@ export const toItem = (r) => ({
 });
 
 /** Kataloge des lokalen Servers und die gleichzeitig abgefragten in einer Liste. */
-const allCatalogs = () => [...state.providers.map((p) => ({ ...p, server: true, group: ["crossref", "openalex", "jstor", "base"].includes(p.id) ? groups[1] : ["dta", "ddb", "europeana"].includes(p.id) ? groups[2] : groups[0] })), ...moreCatalogs.map((c) => ({ ...c, enabled: true }))];
-const chosen = () => { try { return JSON.parse(localStorage.getItem("vault.katalogwahl")) || {}; } catch { return {}; } };
+const allCatalogs = () => [...state.providers.map((p) => ({ ...p, server: true, about: p.about || serverNotes[p.id] || "", group: ["crossref", "openalex", "jstor", "base"].includes(p.id) ? groups[4] : ["dta", "ddb", "europeana"].includes(p.id) ? groups[5] : p.id === "thulb" ? groups[0] : groups[1] })), ...moreCatalogs.map((c) => ({ ...c, enabled: true, group: groupOf(c) }))];
+const serverNotes = { openalex: "Weltweite Aufsatzsuche", crossref: "Titeldaten der Verlage", dnb: "Alles in Deutschland Erschienene seit 1913", thulb: "Universitäts- und Landesbibliothek Jena", k10plus: "Verbund mit über 80 Millionen Titeln", zdb: "Zeitschriften und Zeitungen, keine Aufsätze", ezb: "Frei zugängliche Fachzeitschriften", dta: "Historische Drucke im Volltext" };
 
 /** Gleiche Titel aus mehreren Katalogen zusammenlegen. */
 export function mergeHits(old, fresh) {
@@ -60,23 +61,16 @@ export function mergeHits(old, fresh) {
 function literature(root, context, preset) {
   const { projectId, project } = context;
   const s = remember(projectId, "literatur", () => ({ request: null, response: null, filter: "", group: "", provider: "", sort: "relevance", busy: false, shown: 60, run: 0, waiting: new Set(), stop: null }));
-  const active = () => { const want = chosen(); return allCatalogs().filter((p) => p.enabled && (want[p.id] ?? !p.off)); };
   const r = s.request || {};
-  root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="query" type="search" value="' + esc(preset || r.query || "") + '" placeholder="Thema, Titel, Name oder DOI" aria-label="Suchbegriffe" autocomplete="off"><button class="btn" type="submit">Suchen</button></div><div class="search-under"><button type="button" class="link" data-catalogs></button><details class="inline-details"><summary>Genauer suchen</summary><div class="grid-4">' + field("Titel", "title", r.title) + field("Autor:in", "author", r.author) + field("Jahr von", "fromYear", r.fromYear, 'inputmode="numeric"') + field("bis", "toYear", r.toYear, 'inputmode="numeric"') + field("Schlagwort", "keywords", r.keywords) + field("ISBN", "isbn", r.isbn) + field("Sprache", "language", r.language, 'placeholder="de, en"') + "</div></details></div></form>" + '<div class="chips" data-chips></div><div class="results" aria-live="polite"></div>';
-  const form = $("form", root), out = $(".results", root), chips = $("[data-chips]", root), catalogs = $("[data-catalogs]", root);
-  const drawCatalogs = () => { const n = active().length, all = allCatalogs().filter((p) => p.enabled).length; catalogs.textContent = !all ? "Kataloge werden geladen" : n === all ? "Alle " + all + " Kataloge" : n + " von " + all + " Katalogen"; };
+  root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="query" type="search" value="' + esc(preset || r.query || "") + '" placeholder="Thema, Titel, Name oder DOI" aria-label="Suchbegriffe" autocomplete="off"><button class="btn" type="submit">Suchen</button></div><div data-catalogs></div><div class="search-under"><details class="inline-details"><summary>Genauer suchen</summary><div class="grid-4">' + field("Titel", "title", r.title) + field("Autor:in", "author", r.author) + field("Jahr von", "fromYear", r.fromYear, 'inputmode="numeric"') + field("bis", "toYear", r.toYear, 'inputmode="numeric"') + field("Schlagwort", "keywords", r.keywords) + field("ISBN", "isbn", r.isbn) + field("Sprache", "language", r.language, 'placeholder="de, en"') + "</div></details></div></form>" + '<div class="chips" data-chips></div><div class="results" aria-live="polite"></div>';
+  const form = $("form", root), out = $(".results", root), chips = $("[data-chips]", root);
+  const catalogs = chooser($("[data-catalogs]", root), { key: "literatur", items: allCatalogs, presets: spaces, groups, locked: () => allCatalogs().filter((p) => !p.enabled), onChange: (list, again) => { if (again && s.response) form.requestSubmit(); } });
+  const active = () => catalogs.active();
   const drawChips = () => {
     const saved = project?.savedResearchSearches || [];
     chips.innerHTML = (s.response || !project ? "" : searchSuggestions(project).map((t) => '<button type="button" class="chip" data-q="' + esc(t) + '">' + esc(t) + "</button>").join("")) + saved.map((e) => '<button type="button" class="chip saved" data-saved="' + esc(e.id) + '" title="Gespeicherte Suche">' + esc(e.label) + "</button>").join("");
   };
-  drawCatalogs(); drawChips();
-  catalogs.onclick = () => dialog({
-    title: "Kataloge", wide: true, intro: "Die Auswahl gilt für alle Projekte.", actions: [["Übernehmen", "ok"]],
-    body: groups.map((g) => '<fieldset class="catalog-group"><legend>' + esc(g) + '</legend><div class="check-list two">' + allCatalogs().filter((p) => p.group === g && p.enabled).map((p) => '<label><input type="checkbox" name="' + esc(p.id) + '"' + (active().some((a) => a.id === p.id) ? " checked" : "") + "><span><strong>" + esc(p.name) + "</strong>" + (p.about ? "<small>" + esc(p.about) + "</small>" : "") + "</span></label>").join("") + "</div></fieldset>").join("") +
-      "<details><summary>Kataloge mit eigenem Zugang</summary>" + allCatalogs().filter((p) => !p.enabled).map((p) => '<div class="unavailable"><strong>' + esc(p.name) + "</strong><small>" + esc(p.message) + '</small><a target="_blank" rel="noreferrer" href="' + href(p.searchUrl) + '">Dort suchen</a></div>').join("") + "</details>",
-    submit: (data) => { const want = Object.fromEntries(allCatalogs().filter((p) => p.enabled).map((p) => [p.id, Boolean(data[p.id])])); if (!Object.values(want).some(Boolean)) { toast("Mindestens ein Katalog muss aktiv sein.", { error: true }); return false; } localStorage.setItem("vault.katalogwahl", JSON.stringify(want)); drawCatalogs(); }
-  });
-
+  drawChips();
   /** Alle Kataloge zugleich. Treffer erscheinen, sobald ein Katalog antwortet. */
   const search = async (more = false) => {
     const data = Object.fromEntries(new FormData(form)), list = active();
@@ -187,7 +181,8 @@ function persons(root, context, preset) {
   const s = remember(projectId, "personen", () => ({ person: emptyPerson(), runs: null, abort: null }));
   if (preset) { Object.assign(s.person, emptyPerson(), splitName(preset)); s.runs = null; }
   const p = s.person;
-  root.innerHTML = '<form class="search-form person-form"><div class="person-line">' + field("Vorname", "firstName", p.firstName) + field("Nachname", "lastName", p.lastName, "required") + field("Geburtsdatum oder Jahr", "birth", p.birthDate ? p.birthDate.split("-").reverse().join(".") : p.birthYear, 'placeholder="10.06.1869 oder 1869"') + '<button class="btn" type="submit">In Archiven suchen</button></div><details class="inline-details"' + (p.birthName || p.birthPlace || p.membershipNumber || p.variants.length ? " open" : "") + '><summary>Mehr über die Person</summary><div class="grid-4">' + field("Geburtsname", "birthName", p.birthName) + field("Geburtsort", "birthPlace", p.birthPlace) + field("Wohnort", "residence", p.residence) + field("NSDAP-Mitgliedsnummer", "membershipNumber", p.membershipNumber, 'inputmode="numeric"') + '</div><label class="field"><span>Weitere Schreibweisen, mit Komma getrennt</span><input name="variants" value="' + esc(p.variants.join(", ")) + '"></label><div class="chips" data-variants></div></details></form><div class="chips" data-recent></div><div class="results" aria-live="polite"></div>';
+  root.innerHTML = '<form class="search-form person-form"><div class="person-line">' + field("Vorname", "firstName", p.firstName) + field("Nachname", "lastName", p.lastName, "required") + field("Geburtsdatum oder Jahr", "birth", p.birthDate ? p.birthDate.split("-").reverse().join(".") : p.birthYear, 'placeholder="10.06.1869 oder 1869"') + '<button class="btn" type="submit">In Archiven suchen</button></div><div data-archives></div><div data-archives></div><details class="inline-details"' + (p.birthName || p.birthPlace || p.membershipNumber || p.variants.length ? " open" : "") + '><summary>Mehr über die Person</summary><div class="grid-4">' + field("Geburtsname", "birthName", p.birthName) + field("Geburtsort", "birthPlace", p.birthPlace) + field("Wohnort", "residence", p.residence) + field("NSDAP-Mitgliedsnummer", "membershipNumber", p.membershipNumber, 'inputmode="numeric"') + '</div><label class="field"><span>Weitere Schreibweisen, mit Komma getrennt</span><input name="variants" value="' + esc(p.variants.join(", ")) + '"></label><div class="chips" data-variants></div></details></form><div class="chips" data-recent></div><div class="results" aria-live="polite"></div>';
+  const sources = chooser($("[data-archives]", root), { key: "personen", items: () => archiveSources.map((a) => ({ ...a, group: archiveGroupOf(a) })), presets: archiveSpaces, groups: archiveGroups, unit: ["Bestand", "Bestände"], onChange: (list, again) => { if (again && s.runs) form.requestSubmit(); } });
   const form = $("form", root), out = $(".results", root), variants = $("[data-variants]", root), recent = $("[data-recent]", root);
   const read = () => {
     const d = Object.fromEntries(new FormData(form));
@@ -205,7 +200,7 @@ function persons(root, context, preset) {
   const run = async () => {
     s.abort?.abort();
     const abort = s.abort = new AbortController(), person = structuredClone(p);
-    s.runs = archiveSources.map((source) => ({ source, state: "läuft", hits: [], total: 0, message: "", open: false }));
+    s.runs = sources.active().map((source) => ({ source, state: "läuft", hits: [], total: 0, message: "", open: false }));
     draw();
     doc.data.persons = [...(doc.data.persons || []).filter((x) => fullName(x) !== fullName(person)), person].slice(-12); doc.touch();
     await Promise.all(s.runs.map(async (r) => {
@@ -215,7 +210,7 @@ function persons(root, context, preset) {
     }));
   };
   const draw = context.redraw = () => {
-    if (!s.runs) { out.innerHTML = '<p class="soft">Durchsucht ' + archiveSources.length + " Bestände auf einmal, darunter Archivportal-D, Kalliope, Germania Sacra und die NSDAP-Mitgliederkartei. Ein Treffer heißt noch nicht, dass es dieselbe Person ist.</p>"; return; }
+    if (!s.runs) { out.innerHTML = '<p class="soft">Durchsucht ' + sources.active().length + " Bestände auf einmal, darunter Archivportal-D, Kalliope, Germania Sacra und die NSDAP-Mitgliederkartei. Ein Treffer heißt noch nicht, dass es dieselbe Person ist.</p>"; return; }
     const top = document.activeElement?.closest?.("[data-source]")?.dataset.source;
     const answered = s.runs.filter((r) => r.hits.length || r.state === "läuft" || r.state === "fehler"), empty = s.runs.filter((r) => r.state === "fertig" && !r.hits.length), locked = s.runs.filter((r) => r.state === "schlüssel");
     // Sind alle Antworten da, stehen Quellen mit den besten Belegen oben.

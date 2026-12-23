@@ -1,9 +1,11 @@
 // Archivalien, Handschriften und Bilder zu einem Thema oder Ort.
+import { chooser } from "./chooser.js";
 import { $, count, esc, fail, href, icon } from "./ui.js";
 import { vaultFetch, vaultJson } from "./net.js";
 import { clean, emptyPerson } from "./names.js";
 import { archiveSources, find, kalliopeHits, parseDdb, parseEhri, parseMuseum, parseOpenArch, parseThulb } from "./archives.js";
 import { kalliopeUrl, parseKalliope } from "./people.js";
+import { decode } from "./works.js";
 import { terms } from "./papers.js";
 import { loadMaterial } from "./store.js";
 import { indexMaterial } from "./smart.js";
@@ -34,6 +36,38 @@ export function parseVam(d, source, now = new Date()) {
   return { total: d.info?.record_count || 0, hits: list(d.records).map((x) => find(source, topic(""), now, { id: x.systemNumber, type: "object", title: x._primaryTitle || x.objectType, date: x._primaryDate || "", details: [[x.objectType, x._primaryMaker?.name, x._primaryPlace].filter(Boolean).join(", ")], institution: "Victoria and Albert Museum", reference: x.accessionNumber, url: "https://collections.vam.ac.uk/item/" + x.systemNumber + "/", thumb: x._images?._primary_thumbnail })) };
 }
 
+export function parseSmithsonian(d, source, now = new Date()) {
+  const r = d.response || {}, one = (v) => list(v).map((x) => x.content);
+  return { total: r.rowCount || 0, hits: list(r.rows).map((x) => { const c = x.content || {}, n = c.descriptiveNonRepeating || {}, f = c.freetext || {}, m = list(n.online_media?.media)[0]; return find(source, topic(""), now, { id: x.id, type: "object", title: text(x.title), date: one(f.date)[0] || "", details: [[...one(f.objectType).slice(0, 1), ...one(f.name).slice(0, 2)].join(", "), text(one(f.notes)[0]).slice(0, 200)], institution: n.data_source || "Smithsonian", reference: n.record_ID || x.id, url: /^https?:/.test(n.record_link || "") ? n.record_link : "https://collections.si.edu/search/detail/" + x.url, thumb: m?.thumbnail }); }) };
+}
+export function parseSmk(d, source, now = new Date()) {
+  return { total: d.found || 0, hits: list(d.items).map((x) => find(source, topic(""), now, { id: x.id, type: "object", title: text(list(x.titles)[0]?.title) || list(x.object_names)[0]?.name, date: list(x.production_date)[0]?.period || "", details: [[...list(x.production).map((p) => p.creator), list(x.object_names)[0]?.name].filter(Boolean).slice(0, 3).join(", ")], institution: "Statens Museum for Kunst, Kopenhagen", reference: x.object_number, url: x.frontend_url, thumb: x.image_thumbnail })) };
+}
+export function parseCleveland(d, source, now = new Date()) {
+  return { total: d.info?.total || 0, hits: list(d.data).map((x) => find(source, topic(""), now, { id: String(x.id), type: "object", title: text(x.title), date: x.creation_date || "", details: [list(x.creators).map((c) => c.description).filter(Boolean).slice(0, 2).join("; ")], institution: "Cleveland Museum of Art", reference: x.accession_number, url: x.url, thumb: x.images?.web?.url })) };
+}
+export function parseCommonwealth(d, source, now = new Date()) {
+  return { total: d.meta?.pages?.total_count || 0, hits: list(d.data).map((x) => { const a = x.attributes || {}; return find(source, topic(""), now, { id: x.id, type: "object", title: text(a.title_info_primary_tsi), date: list(a.date_tsim)[0] || "", details: [[list(a.genre_specific_ssim)[0] || list(a.genre_basic_ssim)[0], list(a.subject_geo_other_ssm)[0], list(a.related_item_host_ssim)[0]].filter(Boolean).join(", ")], institution: list(a.physical_location_ssim)[0] || "Digital Commonwealth", reference: list(a.identifier_local_other_tsim)[0] || x.id, url: a.identifier_uri_ss || "https://www.digitalcommonwealth.org/search/" + x.id, thumb: String(a.identifier_uri_preview_ss || "").replace(/^http:/, "https:") }); }) };
+}
+export function parseKsamsok(xml, source, now = new Date()) {
+  const get = (b, t) => text(decode((new RegExp("<pres:" + t + "\\b[^>]*>([\\s\\S]*?)</pres:" + t + ">").exec(b) || [])[1] || ""));
+  return { total: Number((/<totalHits>(\d+)/.exec(xml) || [])[1] || 0), hits: [...xml.matchAll(/<pres:item\b[^>]*>([\s\S]*?)<\/pres:item>/g)].map(([, b]) => find(source, topic(""), now, { id: get(b, "entityUri"), type: "object", title: get(b, "itemLabel") || get(b, "idLabel"), date: get(b, "timeLabel"), details: [[get(b, "type"), get(b, "placeLabel")].filter(Boolean).join(", "), get(b, "description").slice(0, 200)], institution: get(b, "organization") || "Riksantikvarieämbetet", reference: get(b, "id"), url: ((/format="HTML">([^<]+)</.exec(b) || [])[1] || get(b, "entityUri")).replace(/^http:/, "https:"), thumb: ((/<pres:src type="thumbnail">([^<]+)</.exec(b) || [])[1] || "").replace(/^http:/, "https:") })) };
+}
+export function parseArchiveMedia(d, source, now = new Date()) {
+  const kinds = { image: "Bild", movies: "Film", audio: "Ton" };
+  return { total: d.response?.numFound || 0, hits: list(d.response?.docs).map((x) => find(source, topic(""), now, { id: x.identifier, type: "object", title: text(list(x.title)[0]), date: String(x.year || list(x.date)[0] || "").slice(0, 10), details: [[kinds[x.mediatype], list(x.creator)[0]].filter(Boolean).join(", ")], institution: "Internet Archive", reference: x.identifier, url: "https://archive.org/details/" + x.identifier, thumb: "https://archive.org/services/img/" + x.identifier })) };
+}
+
+const topicGroups = ["Deutsche Archive und Bibliotheken", "Museen und Bilder", "International"];
+const topicHome = { archivportal: 0, kalliope: 0, thulbsammlungen: 0, ddb: 0, ehri: 0, openarch: 0, museumdigital: 1, commons: 1, arachne: 1, archivemedien: 1 };
+const topicGroupOf = (a) => topicGroups[topicHome[a.id] ?? 2];
+const topicSpaces = [
+  { id: "alles", name: "Alles", hint: "Alle Archive und Sammlungen", has: () => true },
+  { id: "akten", name: "Akten und Briefe", hint: "Archive, Nachlässe, Handschriften", has: (a) => ["archivportal", "kalliope", "thulbsammlungen", "ehri", "riksarkivet", "nara", "openarch"].includes(a.id) },
+  { id: "bilder", name: "Bilder und Objekte", hint: "Fotos, Kunst, Museumsstücke, Filme", has: (a) => ["museumdigital", "ddb", "commons", "arachne", "archivemedien", "vam", "smithsonian", "smk", "cleveland", "commonwealth", "europeana"].includes(a.id) },
+  { id: "welt", name: "International", hint: "Sammlungen außerhalb Deutschlands", has: (a) => a.group === topicGroups[2] || ["commons", "archivemedien"].includes(a.id) }
+];
+
 export const topicSources = [
   ddb("archivportal", "Archivportal-D", "Akten, Karten und Urkunden deutscher Archive", "sector_fct:sec_01", "https://www.archivportal-d.de/objekte?query="),
   { id: "kalliope", name: "Kalliope", about: "Briefe und Nachlässe", link: (q) => "https://kalliope-verbund.info/de/query?q=" + E(q), more: true, async search(q, { start = 0, ...options } = {}) { const words = plain(q).split(" "), d = parseKalliope(await vaultFetch(kalliopeUrl(words.length > 1 && !/["-]/.test(q) ? words.join(" and ") : '"' + plain(q) + '"', 40, start + 1), options)); return { total: d.total, hits: kalliopeHits(d, topic(""), this) }; } },
@@ -49,6 +83,12 @@ export const topicSources = [
   { id: "riksarkivet", name: "Schwedisches Reichsarchiv", about: "Kriegsarchiv mit deutschen Stadt- und Festungsplänen", link: (q) => "https://sok.riksarkivet.se/?Sokord=" + E(q), more: true, async search(q, { start = 0, ...options } = {}) { return parseRiksarkivet(await vaultJson("https://data.riksarkivet.se/api/records?text=" + E(plain(q)) + "&max=40&offset=" + start, options), this); } },
   { id: "arachne", name: "Arachne", about: "Archäologische Objekte, Bauwerke und Fotos", link: (q) => "https://arachne.dainst.org/search?q=" + E(q), more: true, async search(q, { start = 0, ...options } = {}) { return parseArachne(await vaultJson("https://arachne.dainst.org/data/search?limit=30&offset=" + start + "&q=" + E(plain(q)), options), this); } },
   { id: "vam", name: "Victoria and Albert Museum", about: "Kunstgewerbe, Fotos und Entwürfe", link: (q) => "https://collections.vam.ac.uk/search/?q=" + E(q), async search(q, options) { return parseVam(await vaultJson("https://api.vam.ac.uk/v2/objects/search?page_size=30&q=" + E('"' + plain(q) + '"'), options), this); } },
+  { id: "archivemedien", name: "Internet Archive", about: "Alte Filme, Tonaufnahmen und Bilder", link: (q) => "https://archive.org/search?query=" + E(q), async search(q, options) { return parseArchiveMedia(await vaultJson("https://archive.org/advancedsearch.php?q=" + E("(" + plain(q).split(" ").join(" AND ") + ") AND mediatype:(image OR movies OR audio) AND NOT collection:(podcasts OR opensource_audio)") + ["identifier", "title", "creator", "year", "date", "mediatype"].map((f) => "&fl[]=" + f).join("") + "&rows=30&page=1&output=json", options), this); } },
+  { id: "smithsonian", name: "Smithsonian", about: "Museen und Bibliotheken in Washington", link: (q) => "https://collections.si.edu/search/results.htm?q=" + E(q), async search(q, options) { return parseSmithsonian(await vaultJson("https://api.si.edu/openaccess/api/v1.0/search?rows=30&api_key=DEMO_KEY&q=" + E(plain(q).split(" ").join(" AND ")), options), this); } },
+  { id: "commonwealth", name: "Digital Commonwealth", about: "Fotos und Dokumente aus Archiven in Massachusetts", link: (q) => "https://www.digitalcommonwealth.org/search?q=" + E(q), async search(q, options) { return parseCommonwealth(await vaultJson("https://www.digitalcommonwealth.org/search.json?per_page=30&q=" + E(plain(q)), options), this); } },
+  { id: "cleveland", name: "Cleveland Museum of Art", about: "Kunst mit freien Bildern", link: (q) => "https://www.clevelandart.org/art/collection/search?search=" + E(q), async search(q, options) { return parseCleveland(await vaultJson("https://openaccess-api.clevelandart.org/api/artworks/?limit=30&fields=id,title,creation_date,url,images,creators,accession_number&q=" + E(plain(q)), options), this); } },
+  { id: "smk", name: "Statens Museum for Kunst", about: "Dänische Nationalgalerie, viele deutsche Grafiken", link: (q) => "https://open.smk.dk/en/art?q=" + E(q), async search(q, options) { return parseSmk(await vaultJson("https://api.smk.dk/api/v1/art/search/?offset=0&rows=30&lang=en&keys=" + E(plain(q)), options), this); } },
+  { id: "ksamsok", name: "Schwedisches Kulturerbe", about: "K-samsök: Museen, Denkmäler und Fotos in Schweden", link: (q) => "https://kringla.nu/kringla/sok?text=" + E(q), async search(q, options) { return parseKsamsok(await vaultFetch("https://kulturarvsdata.se/ksamsok/api?method=search&hitsPerPage=30&startRecord=1&recordSchema=presentation&query=" + E(terms(q).filter((t) => !t.not).map((t) => 'text="' + t.text + '"').join(" and ")), options), this); } },
   ...archiveSources.filter((a) => ["nara", "europeana"].includes(a.id)).map((a) => ({ ...a, link: (q) => a.link(topic(q)), search: (q, options) => a.search(topic(plain(q)), options) }))
 ];
 
@@ -57,10 +97,11 @@ export function topicView(root, context, preset) {
   const { projectId } = context, key = projectId || "-";
   if (!memory.has(key)) memory.set(key, { q: "", runs: null, abort: null });
   const s = memory.get(key); if (preset) Object.assign(s, { q: preset, runs: null });
-  root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="q" type="search" value="' + esc(s.q) + '" placeholder="Ort, Thema oder Bauwerk" aria-label="Archivalien und Bilder suchen" autocomplete="off" required><button class="btn" type="submit">Suchen</button></div></form><div class="results" aria-live="polite"></div>';
+  root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="q" type="search" value="' + esc(s.q) + '" placeholder="Ort, Thema oder Bauwerk" aria-label="Archivalien und Bilder suchen" autocomplete="off" required><button class="btn" type="submit">Suchen</button></div><div data-sources></div></form><div class="results" aria-live="polite"></div>';
+  const sources = chooser($("[data-sources]", root), { key: "archivalien", items: () => topicSources.map((a) => ({ ...a, group: topicGroupOf(a) })), presets: topicSpaces, groups: topicGroups, unit: ["Sammlung", "Sammlungen"], onChange: (list, again) => { if (again && s.runs) form.requestSubmit(); } });
   const form = $("form", root), out = $(".results", root);
   const draw = context.redraw = () => {
-    if (!s.runs) { out.innerHTML = '<p class="soft">Fragt ' + topicSources.length + " Archive, Sammlungen und Museen zugleich, von Akten und Briefen über Flurkarten bis zu Fotos. Mehrere Wörter müssen zusammen vorkommen.</p>"; return; }
+    if (!s.runs) { out.innerHTML = '<p class="soft">Fragt ' + sources.active().length + " Archive, Sammlungen und Museen zugleich, von Akten und Briefen über Flurkarten bis zu Fotos. Mehrere Wörter müssen zusammen vorkommen.</p>"; return; }
     const shown = s.runs.filter((r) => r.hits.length || r.state === "läuft" || r.state === "fehler"), empty = s.runs.filter((r) => r.state === "fertig" && !r.hits.length), locked = s.runs.filter((r) => r.state === "schlüssel");
     out.innerHTML = shown.map((r) => {
       const n = r.open ? r.hits : r.hits.slice(0, r.hits.some((h) => h.thumb) ? 8 : 5), pictures = n.some((h) => h.thumb);
@@ -71,7 +112,7 @@ export function topicView(root, context, preset) {
     }).join("") + (empty.length ? '<p class="soft">Ohne Treffer: ' + esc(empty.map((r) => r.source.name).join(", ")) + ".</p>" : "") + (locked.length ? '<p class="note-line">' + esc(locked.map((r) => r.source.name).join(" und ")) + (locked.length === 1 ? " braucht" : " brauchen") + ' einen kostenlosen API-Schlüssel. <button type="button" class="link" data-settings>Schlüssel eintragen</button></p>' : "");
   };
   const run = async () => {
-    s.abort?.abort(); const abort = s.abort = new AbortController(); s.runs = topicSources.map((source) => ({ source, state: "läuft", hits: [], total: 0, message: "", open: false })); draw();
+    s.abort?.abort(); const abort = s.abort = new AbortController(); s.runs = sources.active().map((source) => ({ source, state: "läuft", hits: [], total: 0, message: "", open: false })); draw();
     const queue = [...s.runs];
     await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length && !abort.signal.aborted) { const r = queue.shift(); try { const x = await r.source.search(s.q, { signal: abort.signal }); Object.assign(r, { state: "fertig", hits: drop(x.hits), total: x.total }); } catch (error) { if (abort.signal.aborted) return; Object.assign(r, { state: error.code === "missing-key" ? "schlüssel" : "fehler", message: error.message }); } if (!abort.signal.aborted && s.view === context) context.redraw(); else if (!abort.signal.aborted) s.view.redraw(); } }));
   };

@@ -7,7 +7,7 @@ const ui = (name) => import(new URL("../ui/js/" + name, import.meta.url));
 const [names, nsdap, archives, works, journals, cite, smart, docx, store] = await Promise.all(["names.js", "nsdap.js", "archives.js", "works.js", "journals.js", "cite.js", "smart.js", "docx.js", "store.js"].map(ui));
 const [catalogs, people, network, article, stats, research] = await Promise.all(["catalogs.js", "people.js", "network.js", "article.js", "stats.js", "research.js"].map(ui));
 const [press, places, lifetimes, insights, atlas] = await Promise.all(["press.js", "places.js", "lifetimes.js", "insights.js", "atlas.js"].map(ui));
-const [papers, topics] = await Promise.all(["papers.js", "topics.js"].map(ui));
+const [papers, topics, choose] = await Promise.all(["papers.js", "topics.js", "chooser.js"].map(ui));
 const person = () => {
   const sent = people.parseKalliope(read("kalliope-von.xml")), got = people.parseKalliope(read("kalliope-an.xml")), base = people.parseEntityFacts(JSON.parse(read("entityfacts.json")));
   return { ...base, id: "g" + base.gnd, at: "2026-12-23T00:00:00Z", relations: people.mergeRelations([...base.relations, ...people.parseWikidataRelations(JSON.parse(read("wikidata-beziehungen.json"))), ...people.letterRelations([...sent.letters, ...got.letters], base.gnd, "Kalliope")]), letters: { sent: sent.total, got: got.total, read: 7, edited: 0, editedRead: 0, years: [[1902, 1], [1908, 1], [1911, 1]], holdings: [] } };
@@ -144,6 +144,27 @@ const checks = {
     const word = (w, hl = 0, ws = "1") => ({ w, hl_: hl, ws }), hit = (page) => ({ meta_: { basename: "PPN1", title: "Lesebuch", bibl: "Muff: Lesebuch. Berlin, 1899.", date_: "1899", editor: "Muff, Christian:Hopf, Jacob", publisher: "Grote", place: "Berlin", unterrichtsfach: "Deutsch" }, matches: [{ page }], ctx_: [[], [word("In"), word("Naumburg", 1), word(".", 0, "0")], []] });
     const gei = papers.parseDdc({ nhits_: 3, hits_: [hit("68"), hit("68"), hit("70")] }, "gei_digital"), book = press.pressItem(gei.pages[0], "Naumburg", papers.stocks.find((x) => x.id === "gei_digital"));
     assert.equal(gei.pages.length, 2); assert.equal(gei.pages[0].snippets[0], "In <em>Naumburg</em>."); assert.deepEqual(book.authors, ["Muff, Christian", "Hopf, Jacob"]); assert.equal(book.type, "book"); assert.match(book.url, /PPN1\/68\/$/);
+  },
+  "Suchräume: jeder findet Quellen, eigene Auswahl hat Vorrang"() {
+    const all = catalogs.catalogs.map((c) => ({ ...c, group: catalogs.groupOf(c) })), ids = (r) => r.list.map((c) => c.id);
+    assert.ok(all.every((c) => catalogs.groups.includes(c.group)));
+    for (const s of catalogs.spaces) assert.ok(all.filter(s.has).length > 2, s.id);
+    assert.equal(choose.pickSources(all, catalogs.spaces).preset, "empfohlen");
+    assert.deepEqual(ids(choose.pickSources(all, catalogs.spaces, { preset: "eigene", own: ["haab", "gibt-es-nicht"] })), ["haab"]);
+    assert.equal(choose.pickSources(all, catalogs.spaces, { preset: "eigene", own: [] }).preset, "empfohlen");
+    assert.ok(!ids(choose.pickSources(all.map((c) => ({ ...c, enabled: c.id !== "haab" })), catalogs.spaces, { preset: "region" })).includes("haab"));
+  },
+  "Internationale Quellen"() {
+    const it = catalogs.parseSbn({ numFound: 1, briefRecords: [{ codiceIdentificativo: "IT\\ICCU\\PMI\\0038698", titolo: "Bruno Giacometti, architekt / Herausgeber: X", autorePrincipale: "Rossi, Aldo <1931-1997>", pubblicazione: "Chur : Verlag Bündner Monatsblatt, 2008", livello: "Monografia" }] }).items[0];
+    assert.deepEqual([it.title, it.authors[0], String(it.year), it.place, it.publisher], ["Bruno Giacometti, architekt", "Rossi, Aldo", "2008", "Chur", "Verlag Bündner Monatsblatt"]);
+    const jp = catalogs.parseJstage("<feed><opensearch:totalResults>60</opensearch:totalResults><entry><article_title><en><![CDATA[Hannes Meyer]]></en><ja><![CDATA[X]]></ja></article_title><article_link><en>https://a</en></article_link><author><en><name><![CDATA[Hideo Tomita]]></name></en><ja><name>Y</name></ja></author><material_title><en><![CDATA[Journal]]></en></material_title><prism:startingPage>49</prism:startingPage><prism:endingPage>56</prism:endingPage><pubyear>2014</pubyear></entry></feed>");
+    assert.deepEqual([jp.total, jp.items[0].title, jp.items[0].authors, jp.items[0].pages], [60, "Hannes Meyer", ["Hideo Tomita"], "49–56"]);
+    const ia = papers.parseArchiveText({ response: { body: { hits: { total: 5644, hits: [{ fields: { identifier: "x", title: "Reformarchitektur", creator: ["Hofer, Sigrid"], year: 2005, __href__: "/details/x?q=a" }, highlight: { text: ["den {{{Schultze-Naumburg}}} in"] } }] } } } }).pages[0];
+    assert.deepEqual([ia.snippets[0], ia.url], ["… den <em>Schultze-Naumburg</em> in …", "https://archive.org/details/x?q=a"]);
+    const ob = papers.parseOldBailey({ hits: { total: 1, hits: [{ _source: { idkey: "t17270705-18", title: "Henry Bayley. Theft. 5th July 1727.", text: "Henry Bayley , of St. George's Hanover-Square" } }] } }, "Hanover").pages[0];
+    assert.equal(ob.date, "1727-07-05"); assert.match(ob.snippets[0], /<em>Hanover<\/em>/);
+    const sw = topics.parseKsamsok('<totalHits>18</totalHits><pres:item xmlns:pres="x"><pres:entityUri>http://kulturarvsdata.se/APS/item/57124</pres:entityUri><pres:type>Litteratur</pres:type><pres:id>57124</pres:id><pres:itemLabel>Die Löwenapotheke In Naumburg</pres:itemLabel><pres:timeLabel>1935</pres:timeLabel><pres:representation format="HTML">http://kulturarvsdata.se/APS/item/html/57124</pres:representation></pres:item>', { id: "k", name: "K" });
+    assert.deepEqual([sw.total, sw.hits[0].title, sw.hits[0].date, sw.hits[0].url], [18, "Die Löwenapotheke In Naumburg", "1935", "https://kulturarvsdata.se/APS/item/html/57124"]);
   },
   "Archivalien zum Thema und weitere Personenbestände"() {
     assert.equal(topics.solrWords('Naumburg "Dom" -Bier Schultze-Naumburg'), '+Naumburg +Dom -Bier +"Schultze-Naumburg"');

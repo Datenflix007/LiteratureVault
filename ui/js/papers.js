@@ -82,6 +82,19 @@ const ddc = (corpus, name, about, kind) => ({
   }
 });
 
+/* --- Internet Archive ----------------------------------------------------- */
+export function parseArchiveText(d) {
+  const h = d.response?.body?.hits || {};
+  return { total: h.total || 0, pages: list(h.hits).map((x) => { const f = x.fields || {}; return { id: "ia:" + f.identifier, paper: clean(list(f.title)[0]), full: clean(list(f.title)[0]), date: String(f.year || String(f.date || "").slice(0, 4) || ""), year: Number(f.year) || Number(String(f.date || "").slice(0, 4)) || 0, page: 0, place: "", authors: list(f.creator).map(clean), subject: list(f.collection).includes("inlibrary") ? "zum Ausleihen" : "", snippets: list(x.highlight?.text).slice(0, 3).map((s) => "… " + clean(s).replace(/\{\{\{/g, "<em>").replace(/\}\}\}/g, "</em>") + " …"), url: "https://archive.org" + (f.__href__ || "/details/" + f.identifier) }; }) };
+}
+/* --- Wikisource und Old Bailey ------------------------------------------- */
+const wikisource = (lang, name, about) => ({ id: "ws" + lang, name, about, kind: "web", unit: "Seiten", undated: true,
+  async search(q, { start = 0, rows = 20, signal } = {}) { const d = await vaultJson("https://" + lang + ".wikisource.org/w/api.php?action=query&list=search&format=json&srsearch=" + E(q) + "&srlimit=" + rows + "&sroffset=" + start, { signal }); return { total: d.query?.searchinfo?.totalhits || 0, pages: list(d.query?.search).map((s) => ({ id: "ws" + lang + s.pageid, paper: s.title, full: s.title, date: "", year: 0, page: 0, place: "", snippets: [clean(decode(s.snippet.replace(/<span class="searchmatch">/g, "[[[").replace(/<\/span>/g, "]]]").replace(/<[^>]+>/g, "")).replace(/\[\[\[/g, "<em>").replace(/\]\]\]/g, "</em>"))], url: "https://" + lang + ".wikisource.org/wiki/" + encodeURIComponent(s.title.replace(/ /g, "_")) })) }; } });
+export function parseOldBailey(d, q) {
+  const words = terms(q).filter((t) => !t.not).map((t) => t.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), mark = words.length ? new RegExp("(" + words.join("|") + ")", "gi") : null;
+  return { total: typeof d.hits?.total === "object" ? d.hits.total.value : d.hits?.total || 0, pages: list(d.hits?.hits).map((h) => { const s = h._source || {}, m = /(\d{1,2})(?:st|nd|rd|th) (\w+) (\d{4})/.exec(s.title || ""), month = m ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].indexOf(m[2]) + 1 : 0, date = month ? m[3] + "-" + String(month).padStart(2, "0") + "-" + m[1].padStart(2, "0") : "", at = mark ? Math.max(0, String(s.text).search(mark)) : 0; return { id: "ob:" + s.idkey, paper: clean(s.title), full: clean(s.title), date, year: m ? Number(m[3]) : 0, page: 0, place: "London", snippets: [(at > 130 ? "… " : "") + clean(String(s.text).slice(Math.max(0, at - 130), at + 260)).replace(mark || /$^/, "<em>$1</em>") + " …"], url: "https://www.oldbaileyonline.org/record/" + s.idkey }; }) };
+}
+
 const day = (y, end) => String(y) + (end ? "-12-31" : "-01-01");
 export const stocks = [
   { id: "lu", name: "Luxemburg", about: "Deutsch- und französischsprachige Zeitungen, erschlossen nach Artikeln", kind: "newspaper", unit: "Artikel",
@@ -92,10 +105,16 @@ export const stocks = [
     search: async (q, { from, to, start = 0, rows = 20, signal } = {}) => parseDelpher(await vaultFetch("https://jsru.kb.nl/sru/sru?" + new URLSearchParams({ operation: "searchRetrieve", "x-collection": "DDD_artikel", query: andQuery(q, { not: " NOT " }) + (from || to ? ' AND date within "' + (from || 1600) + " " + (to || 2000) + '"' : ""), maximumRecords: String(rows), startRecord: String(start + 1) }), { signal })) },
   { id: "no", name: "Norwegen", about: "Zeitungen der Nationalbibliothek, auch die Deutsche Zeitung in Norwegen", kind: "newspaper", unit: "Ausgaben",
     search: async (q, { from, to, start = 0, rows = 20, signal } = {}) => parseNorwegianPapers(await vaultJson("https://api.nb.no/catalog/v1/items?" + new URLSearchParams([["q", andQuery(q)], ["searchType", "FULL_TEXT_SEARCH"], ["size", String(rows)], ["page", String(Math.floor(start / rows))], ["filter", "mediatype:aviser"], ...(from || to ? [["filter", "date:[" + (from || 1700) + "0101 TO " + (to || 2100) + "1231]"]] : [])]), { signal })) },
+  { id: "ia", name: "Internet Archive", about: "Volltext von Millionen gescannter Bücher und Zeitschriften aus aller Welt", kind: "book", unit: "Titel",
+    search: async (q, { from, to, start = 0, rows = 20, signal } = {}) => parseArchiveText(await vaultJson("https://archive.org/services/search/beta/page_production/?" + new URLSearchParams({ service_backend: "fts", user_query: andQuery(q), hits_per_page: String(rows), page: String(Math.floor(start / rows) + 1), ...(from || to ? { filter_map: JSON.stringify({ year: { [from || 1000]: "gte", [to || 2100]: "lte" } }) } : {}) }), { signal })) },
   ddc("gei_digital", "Schulbücher", "GEI-Digital, deutsche Schulbücher von 1648 bis 1921", "book"),
   ddc("boersenblatt", "Börsenblatt", "Börsenblatt für den deutschen Buchhandel, 1834 bis 1945", "newspaper"),
   ddc("gartenlaube", "Gartenlaube", "Die Gartenlaube, 1853 bis 1899", "book"),
   ddc("dta", "Textarchiv", "Deutsches Textarchiv, Drucke von etwa 1600 bis 1900", "book"),
   ddc("reichstag", "Reichstag", "Handbücher und Verzeichnisse des Reichstags", "book"),
-  ddc("dingler", "Dingler", "Polytechnisches Journal, 1820 bis 1931", "book")
+  ddc("dingler", "Dingler", "Polytechnisches Journal, 1820 bis 1931", "book"),
+  wikisource("de", "Wikisource", "Lexika wie ADB, Pierer und Meyers, Quellen und Zeitschriften"),
+  wikisource("en", "Wikisource englisch", "Encyclopædia Britannica 1911, New York Times und mehr"),
+  { id: "ob", name: "Old Bailey", about: "Londoner Strafprozesse, 1674 bis 1913, englisch", kind: "web", unit: "Prozesse", undated: true,
+    search: async (q, { start = 0, signal } = {}) => parseOldBailey(await vaultJson("https://www.dhi.ac.uk/api/data/oldbailey_record?text=" + E(terms(q).filter((t) => !t.not).map((t) => (t.phrase ? '"' + t.text + '"' : t.text)).join(" ")) + "&from=" + start, { signal }), q) }
 ];

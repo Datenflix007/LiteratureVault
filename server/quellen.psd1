@@ -27,7 +27,7 @@
         @{ host = 'de.wikisource.org'; path = '^/w/api\.php$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'commons.wikimedia.org'; path = '^/w/api\.php$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'www.wikidata.org'; path = '^/w/api\.php$'; cacheDays = 7; accept = 'application/json' }
-        @{ host = 'archive.org'; path = '^/advancedsearch\.php$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'archive.org'; path = '^/(advancedsearch\.php|services/search/beta/page_production/)$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'openlibrary.org'; path = '^/search\.json$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'www.googleapis.com'; path = '^/books/v1/volumes$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'www.loc.gov'; path = '^/(books/|search/|collections/chronicling-america/)$'; cacheDays = 7; accept = 'application/json' }
@@ -75,5 +75,26 @@
         @{ host = 'edoc.hu-berlin.de'; path = '^/server/api/discover/search/objects$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'api.econbiz.de'; path = '^/v1/search$'; cacheDays = 7; accept = 'application/json' }
         @{ host = 'api.wellcomecollection.org'; path = '^/catalogue/v2/works$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'eu03.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'na03.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'nls.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'bibsys.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'princeton.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'obv-at-obvsg.alma.exlibrisgroup.com'; path = '^/view/sru/[0-9A-Z_]+$'; cacheDays = 7 }
+        @{ host = 'opac.sbn.it'; path = '^/opacmobilegw/search\.json$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'cir.nii.ac.jp'; path = '^/opensearch/all$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'ndlsearch.ndl.go.jp'; path = '^/api/opensearch$'; cacheDays = 7 }
+        @{ host = 'api.jstage.jst.go.jp'; path = '^/searchapi/do$'; cacheDays = 7 }
+        @{ host = 'www.ebi.ac.uk'; path = '^/europepmc/webservices/rest/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'theses.fr'; path = '^/api/v1/theses/recherche/$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'helda.helsinki.fi'; path = '^/server/api/discover/search/objects$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'kops.uni-konstanz.de'; path = '^/server/api/discover/search/objects$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.si.edu'; path = '^/openaccess/api/v1\.0/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.smk.dk'; path = '^/api/v1/art/search/$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'openaccess-api.clevelandart.org'; path = '^/api/artworks/$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'www.digitalcommonwealth.org'; path = '^/search\.json$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'kulturarvsdata.se'; path = '^/ksamsok/api$'; cacheDays = 7 }
+        @{ host = 'en.wikisource.org'; path = '^/w/api\.php$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'www.dhi.ac.uk'; path = '^/api/data/oldbailey_record$'; cacheDays = 7; accept = 'application/json' }
     )
 }
