@@ -148,6 +148,7 @@ const checks = {
   "Orte: richtige Wahl unter Gleichnamigen, Stationen aus Lebenslauf und Briefen"() {
     const place = (preferredName, lon, lat) => ({ preferredName, type: ["PlaceOrGeographicName", "TerritorialCorporateBodyOrAdministrativeUnit"], geo: { lon, lat } });
     assert.equal(places.choosePlace("Naumburg (Saale)", [place("Naumburg (Kassel)", 9, 51), place("Naumburg (Saale)", 11.8, 51.1)]).geo.lon, 11.8);
+    assert.equal(places.ambiguous("Haag", [place("Haag (Oberbayern)", 12.1, 48.1), place("Haag (Niederlande)", 4.3, 52)]), true); assert.equal(places.ambiguous("Weimar", [place("Weimar", 11.3, 50.9), place("Weimar (Lahn)", 8.7, 50.7)]), false);
     assert.equal(places.choosePlace("Jena", [{ preferredName: "Jena" }]), null);
     assert.deepEqual(places.pointOf({ hasGeometry: [{ asWKT: ["Point ( +011.329029 +050.980299 )"] }] }), [11.329029, 50.980299]);
     assert.equal(places.wider("Altenburg (Naumburg (Saale))"), "Naumburg (Saale)");

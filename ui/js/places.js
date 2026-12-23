@@ -21,14 +21,21 @@ export function choosePlace(name, members) {
   const titled = (m) => clean(m.preferredName);
   return usable.find((m) => fold(titled(m)) === want) || usable.find((m) => fold(titled(m).replace(/\s*\(.*$/, "")) === want) || usable.find((m) => list(m.variantName).some((v) => fold(v) === want)) || null;
 }
+/** Heißen weit voneinander entfernte Orte genauso, ohne dass einer davon den bloßen Namen trägt? */
+export function ambiguous(name, members) {
+  const want = fold(name), same = list(members).filter((m) => pointOf(m)), bare = (m) => fold(clean(m.preferredName).replace(/\s*\(.*$/, ""));
+  if (same.some((m) => fold(m.preferredName) === want)) return false;
+  const at = same.filter((m) => bare(m) === want).map(pointOf);
+  return at.some((p) => Math.hypot((p[0] - at[0][0]) * 0.64, p[1] - at[0][1]) > 0.35);
+}
 /** „Altenburg (Naumburg (Saale))“ liegt notfalls dort, wo der Zusatz hinzeigt. */
 export const wider = (name) => { const m = /^[^(]+\((.+)\)$/.exec(clean(name)); return m && !/^(Kreis|Landkreis|Provinz)/.test(m[1]) ? m[1] : ""; };
 
 export async function locate(name, gnd = "", options = {}) {
   const found = (d, extra = {}) => { const p = pointOf(d); return p && { name, lon: p[0], lat: p[1], gnd: gndOf(d.id) || gnd, as: clean(d.preferredName), ...extra }; };
   if (gnd) { const hit = found(await vaultJson("https://lobid.org/gnd/" + gnd + ".json", options).catch(() => null)); if (hit) return hit; }
-  const search = async (n, variants = false) => choosePlace(n, (await vaultJson("https://lobid.org/gnd/search?q=" + encodeURIComponent((variants ? "variantName" : "preferredName") + ':"' + n.replace(/"/g, "") + '"') + "&filter=type:PlaceOrGeographicName&size=40&format=json", options)).member);
-  const hit = found((await search(name)) || (await search(name, true)), { guess: !gnd }); if (hit) return hit;
+  let unsure = false; const search = async (n, variants = false) => { const m = (await vaultJson("https://lobid.org/gnd/search?q=" + encodeURIComponent((variants ? "variantName" : "preferredName") + ':"' + n.replace(/"/g, "") + '"') + "&filter=type:PlaceOrGeographicName&size=40&format=json", options)).member; unsure = ambiguous(n, m); return choosePlace(n, m); };
+  const hit = found((await search(name)) || (await search(name, true)), { guess: !gnd }); if (hit && unsure) hit.unsure = true; if (hit) return hit;
   const outer = wider(name) || (plainPlace(name) === clean(name) ? "" : plainPlace(name)); if (!outer) return { name, none: true };
   const near = await locate(outer, "", options); return near.none ? { name, none: true } : { ...near, name, near: outer };
 }

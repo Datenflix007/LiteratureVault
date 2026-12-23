@@ -153,15 +153,16 @@ sinnvollen Schritt; der Vorschlag folgt festen Regeln aus dem Projektstand.
 3. **Übernehmen** legt den Titel in den Handapparat, ein Klick auf den Titel
    zeigt alle Angaben.
 
-Alle Kataloge werden gleichzeitig gefragt, Treffer erscheinen laufend. Gleiche
+Mehrere Kataloge werden gleichzeitig gefragt, die schnellen zuerst, und Treffer
+erscheinen laufend. Gleiche
 Titel aus mehreren Katalogen werden zusammengelegt.
 
 | Gruppe | Kataloge |
 | --- | --- |
-| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, Open Library, ZDB, EZB |
-| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL |
-| Alte Drucke und Digitalisate | VD 17, VD 18, Deutsches Textarchiv, Internet Archive, Wikisource |
-| Fachdatenbanken | ERIC (Bildung) und arXiv (Informatik), beide anfangs abgeschaltet |
+| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, Herzog August Bibliothek, SUB Göttingen, SLUB Dresden, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, SUDOC, Koninklijke Bibliotheek, Biblioteka Narodowa, Nasjonalbiblioteket, Harvard Library, LIBRIS (anfangs abgeschaltet), Open Library, ZDB, EZB |
+| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL, OpenAIRE |
+| Alte Drucke und Digitalisate | VD 17, VD 18, CERL Heritage of the Printed Book, IKAR (Landkarten), Deutsches Textarchiv, Internet Archive, Wikisource |
+| Fachdatenbanken | Zenon (Archäologie), ERIC (Bildung) und arXiv (Informatik), anfangs abgeschaltet |
 
 JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
 öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
@@ -169,15 +170,30 @@ Suchwörtern im Browser.
 
 ![Literatursuche mit Handapparat](docs/screenshots/recherche-literatur.png)
 
+### In alten Zeitungen suchen
+
+**Recherche → Zeitungen** durchsucht den Volltext des Deutschen Zeitungsportals.
+Mehrere Wörter müssen auf derselben Seite stehen, `"feste Wendung"` hält Wörter
+zusammen, `-Wort` schließt aus, `Wort*` steht für jede Endung. Das Diagramm zeigt,
+wann ein Begriff vorkam, ein Klick darauf grenzt den Zeitraum ein. Übernommene
+Seiten werden als Zeitung zitiert:
+
+> Süddeutsche Zeitung (Stuttgart), 10.06.1929, S. 11
+
+Die Überschrift des Artikels kennt das Portal nicht. Tragen Sie sie im
+Handapparat als Titel ein, dann steht sie auch in der Fußnote. Die
+Texterkennung liest Fraktur oft falsch, und wie viele Zeitungen digitalisiert
+sind, schwankt stark: Der Verlauf ist ein Hinweis, keine Statistik.
+
 ### Eine Person in Archiven suchen
 
 **Recherche → Person in Archiven** fragt mehrere Bestände gleichzeitig ab:
 Archivportal-D und Deutsche Digitale Bibliothek, Kalliope (Briefe und
-Nachlässe), Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
+Nachlässe), Deutsches Zeitungsportal, museum-digital, Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
 Wikidata mit Stolpersteinen, Wikisource, Europeana, den NARA-Katalog und die
 NSDAP-Mitgliederkartei (NARA A3340). Weitere Datenbanken ohne freie
 Schnittstelle, etwa Arolsen Archives, invenio, Landesarchiv Sachsen-Anhalt und
-das Deutsche Zeitungsportal, werden als Link angeboten. Für schriftliche Anfragen
+Deutsche Inschriften Online, werden als Link angeboten. Für schriftliche Anfragen
 entsteht aus denselben Angaben ein Brief.
 
 An jedem Fund steht, was für und was gegen dieselbe Person spricht, etwa ein
@@ -316,7 +332,7 @@ PDFs werden nicht heruntergeladen.
 Einlesen lassen sich BibTeX und Exporte aus archive-tracer, ausgeben BibTeX, CSV
 und GEDCOM.
 
-### Personen, Netz und Artikel
+### Personen: Artikel, Netz, Zeit, Karte und Entdeckungen
 
 Im Reiter **Personen** nehmen Sie jemanden mit Namen oder GND-Nummer auf. Namen
 aus dem Material werden vorgeschlagen.
@@ -324,17 +340,39 @@ aus dem Material werden vorgeschlagen.
 ![Artikel über eine Person mit Einzelnachweisen](docs/screenshots/personen-artikel.png)
 
 - **Artikel:** Lebensdaten, Familie, Ausbildung, Mitgliedschaften, Briefwechsel,
-  Fundorte der Handschriften und Literatur, zusammengesetzt aus GND, Wikidata,
-  Kalliope, correspSearch und Ihrem Material. Jede Angabe hat einen
+  Nennungen in der Presse, Fundorte der Handschriften und Literatur, zusammengesetzt
+  aus GND, Wikidata, Kalliope, correspSearch, Zeitungsportal und Ihrem Material. Jede Angabe hat einen
   Einzelnachweis, ergänzt oder gedeutet wird nichts. Rote Namen haben noch keinen
   Artikel, ein Klick legt ihn an.
+
 ![Personennetz mit Familie, Briefen und Institutionen](docs/screenshots/personen-netz.png)
 
-Die Briefe in beiden Bildern sind Testdaten.
+Die Briefe in diesen beiden Bildern sind Testdaten.
+
+![Dasselbe Netz im Jahr 1905](docs/screenshots/personen-netz-1905.jpg)
+
+Dieses und die folgenden Bilder zeigen echte Daten aus Kalliope, GND und
+Wikidata, die Porträts stammen von Wikimedia Commons.
 
 - **Netz:** zeigt, wer mit wem verwandt war, Briefe wechselte, lernte oder
   arbeitete. **Verbindung von … zu …** sucht den kürzesten Weg zwischen zwei
-  Personen. Ausgabe als Bild, CSV oder GraphML für Gephi.
+  Personen. Der Schieberegler lässt nur die Verbindungen eines Jahres hervortreten,
+  **Abspielen** läuft durch die Jahre. Ausgabe als Bild, CSV oder GraphML für Gephi.
+- **Zeit:** Lebenslinien untereinander, mit Briefen je Jahr, Stationen, Schriften
+  und den Briefen, die zwei Personen gewechselt haben. Unter der Linie steht, wer
+  im gewählten Jahr wie alt war.
+- **Karte:** Geburts-, Wirkungs-, Schreib- und Sterbeorte. Bis zu drei Personen
+  bekommen eine Farbe, der Regler zeigt den Stand bis zu einem Jahr. Die
+  Grundkarte liegt bei und fragt keinen Kartendienst ab. Die Lage kommt aus der
+  GND; heißen mehrere Orte gleich, wird das gemeldet, und **Lage berichtigen**
+  setzt den Punkt selbst.
+- **Entdeckungen:** Wer verbindet mehrere Personen, wer war im selben Jahr am
+  selben Ort, wo klaffen Lücken im Briefwechsel, welche Angaben passen nicht
+  zusammen? Das sind Spuren zum Nachprüfen, keine Belege.
+
+![Lebenslinien mit Briefen](docs/screenshots/personen-zeit.jpg)
+![Karte der Schreib- und Wirkungsorte](docs/screenshots/personen-karte.jpg)
+
 - Menschen ohne Normdaten legen Sie von Hand an, Beziehungen mit eigenem Beleg
   ebenso.
 
@@ -439,6 +477,7 @@ node .\tests\zotero-collection-move.tests.mjs
 | `docker-compose.yml`                  | Optionaler Docker-Weg für WebDAV (`WEBDAV_BACKEND=docker`).                      |
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
 | `server/`                             | Archivabruf (freigegebene Adressen in `quellen.psd1`) und Speicher für Texte und Handapparate. |
+| `ui/assets/karte/`                    | Grundkarte aus Natural Earth (gemeinfrei), vereinfacht.                          |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |
 | `build-zotero-plugin.ps1`             | Erzeugt `dist/literaturevault-zotero.xpi`.                                   |
