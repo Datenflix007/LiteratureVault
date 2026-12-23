@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-title MyLiteratureVault Quickstart
+title LiteratureVault Quickstart
 cd /d "%~dp0"
 
 where powershell >nul 2>nul

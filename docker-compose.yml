@@ -1,3 +1,5 @@
+# Optional: Nur noch noetig mit WEBDAV_BACKEND=docker in .env.
+# Standardmaessig startet der Quickstart stattdessen rclone als WebDAV-Server.
 services:
   webdav:
     image: bytemark/webdav

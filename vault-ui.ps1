@@ -5,6 +5,12 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+
+# Ohne installiertes Git (z. B. nach ZIP-Download) bleiben nur die Git-Angaben
+# leer; Projekte, Recherche und Zotero funktionieren trotzdem.
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    function git { $global:LASTEXITCODE = 127 }
+}
 $ScriptDir = Split-Path -Parent -Path $MyInvocation.MyCommand.Definition
 $UiDir = Join-Path $ScriptDir "ui"
 Set-Location $ScriptDir
@@ -130,7 +136,7 @@ function Get-SqliteDriverPath {
     if (Test-Path -LiteralPath $bundled) { return $bundled }
     $system = Get-Command sqlite3 -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($system) { return $system.Source }
-    throw "SQLite-Treiber fehlt. Bitte quickstart.bat erneut ausführen; es richtet sqlite3.exe für den Projektgraphen ein."
+    throw "SQLite fehlt. Windows: quickstart.bat erneut ausführen. macOS/Linux: das Paket sqlite3 installieren."
 }
 
 function ConvertTo-SqliteTextLiteral {
@@ -915,20 +921,20 @@ function Get-ZoteroPluginStatus {
             if (-not $addon) { continue }
             $active = [bool]$addon[0].active -and -not [bool]$addon[0].appDisabled -and -not [bool]$addon[0].userDisabled
             $message = if ($active) {
-                "MyLiteratureVault-Plugin $($addon[0].version) ist aktiv."
+                "LiteratureVault-Plugin $($addon[0].version) ist aktiv."
             } elseif ($addon[0].appDisabled) {
-                "MyLiteratureVault-Plugin $($addon[0].version) ist mit dieser Zotero-Version nicht kompatibel."
+                "LiteratureVault-Plugin $($addon[0].version) ist mit dieser Zotero-Version nicht kompatibel."
             } elseif ($addon[0].userDisabled) {
-                "MyLiteratureVault-Plugin $($addon[0].version) wurde in Zotero deaktiviert."
+                "LiteratureVault-Plugin $($addon[0].version) wurde in Zotero deaktiviert."
             } else {
-                "MyLiteratureVault-Plugin $($addon[0].version) ist nicht aktiv."
+                "LiteratureVault-Plugin $($addon[0].version) ist nicht aktiv."
             }
             return @{ installed = $true; active = $active; version = "$($addon[0].version)"; message = $message }
         } catch {
             continue
         }
     }
-    return @{ installed = $false; active = $false; version = ""; message = "MyLiteratureVault-Plugin ist nicht installiert." }
+    return @{ installed = $false; active = $false; version = ""; message = "LiteratureVault-Plugin ist nicht installiert." }
 }
 
 function Get-ZoteroStatus {
@@ -1317,7 +1323,7 @@ function Get-AuthHeaders {
         Authorization = "Bearer $($env["GITHUB_TOKEN"])"
         Accept = "application/vnd.github+json"
         "X-GitHub-Api-Version" = "2022-11-28"
-        "User-Agent" = "MyLiteratureVault"
+        "User-Agent" = "LiteratureVault"
     }
 }
 
@@ -1357,11 +1363,11 @@ function Publish-ProjectTodoIssue {
         "$($todo[0].body)"
         $referenceBlock
         ""
-        "_Erstellt aus MyLiteratureVault. Die vollständigen privaten Forschungsnotizen bleiben im externen Projektordner._"
+        "_Erstellt aus LiteratureVault. Die vollständigen privaten Forschungsnotizen bleiben im externen Projektordner._"
     ) -join "`n"
     $label = "mvl-project-$ProjectId"
     try {
-        Invoke-GitHub "POST" "/labels" @{ name = $label; color = "1f6feb"; description = "MyLiteratureVault: $($project[0].name)" } | Out-Null
+        Invoke-GitHub "POST" "/labels" @{ name = $label; color = "1f6feb"; description = "LiteratureVault: $($project[0].name)" } | Out-Null
     } catch {
         # A label that already exists produces a validation response; the issue request below remains authoritative.
     }
@@ -1374,14 +1380,67 @@ function Publish-ProjectTodoIssue {
     return Get-ProjectSummary $project[0]
 }
 
+# ── Zugriffsschutz ──────────────────────────────────────────────────
+# Der Server verwaltet Projekte und kann mit dem GitHub-Token Issues anlegen.
+# Deshalb darf nicht jede im Browser geöffnete Webseite ihn ansprechen:
+# erlaubt sind nur die lokale Oberfläche und ausdrücklich freigegebene
+# Origins (Standard: die gehostete Oberfläche auf GitHub Pages). Zusätzliche
+# Origins lassen sich kommagetrennt in .env unter VAULT_ALLOWED_ORIGINS setzen.
+function Get-AllowedOrigins {
+    $origins = @("http://localhost:$Port", "http://127.0.0.1:$Port", "https://datenflix007.github.io")
+    $configured = "$((Import-EnvFile)['VAULT_ALLOWED_ORIGINS'])"
+    foreach ($entry in ($configured -split ",")) {
+        $value = $entry.Trim().TrimEnd("/")
+        if ($value) { $origins += $value }
+    }
+    return $origins
+}
+$script:AllowedOrigins = Get-AllowedOrigins
+$script:AllowedHosts = @("localhost", "127.0.0.1", "[::1]", "::1")
+
+function Get-AllowedOrigin {
+    param($Request)
+    $origin = "$($Request.Headers['Origin'])".Trim().TrimEnd("/")
+    if ($origin -and $script:AllowedOrigins -contains $origin) { return $origin }
+    return $null
+}
+
+function Test-RequestTrusted {
+    param($Request)
+    # Schutz gegen DNS-Rebinding: nur Anfragen an localhost selbst annehmen.
+    if ($script:AllowedHosts -notcontains $Request.Url.Host.ToLowerInvariant()) { return $false }
+    # Browser senden bei fremden Seiten immer einen Origin-Header mit
+    # (auch "null" aus Sandbox-Frames). Ist er gesetzt, muss er erlaubt sein.
+    if ($Request.Headers['Origin']) { return [bool](Get-AllowedOrigin $Request) }
+    # Ohne Origin: direkter Aufruf, gleiche Seite oder Zotero-Plugin.
+    $site = "$($Request.Headers['Sec-Fetch-Site'])".ToLowerInvariant()
+    if ($site -and $site -ne "same-origin" -and $site -ne "none") { return $false }
+    return $true
+}
+
+function Add-CorsHeaders {
+    param($Context)
+    $origin = Get-AllowedOrigin $Context.Request
+    if (-not $origin) { return }
+    $headers = $Context.Response.Headers
+    $headers.Add("Access-Control-Allow-Origin", $origin)
+    $headers.Add("Vary", "Origin")
+    $headers.Add("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+    $headers.Add("Access-Control-Allow-Headers", "Content-Type")
+    $headers.Add("Access-Control-Max-Age", "600")
+    # Chrome fragt vor Zugriffen einer öffentlichen Seite auf localhost nach
+    # (Private/Local Network Access); der Server muss dem zustimmen.
+    if ($Context.Request.Headers['Access-Control-Request-Private-Network']) {
+        $headers.Add("Access-Control-Allow-Private-Network", "true")
+    }
+}
+
 function Send-Response {
     param($Context, [int]$Status, [string]$Body, [string]$ContentType = "application/json")
     $bytes = [Text.Encoding]::UTF8.GetBytes($Body)
     $Context.Response.StatusCode = $Status
     $Context.Response.ContentType = "$ContentType; charset=utf-8"
-    $Context.Response.Headers.Add("Access-Control-Allow-Origin", "*")
-    $Context.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-    $Context.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type")
+    Add-CorsHeaders $Context
     $Context.Response.ContentLength64 = $bytes.Length
     $Context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
     $Context.Response.Close()
@@ -1397,7 +1456,7 @@ function Send-Bytes {
     $Context.Response.StatusCode = 200
     $Context.Response.ContentType = $ContentType
     $Context.Response.Headers.Add("Content-Disposition", "attachment; filename=`"$FileName`"")
-    $Context.Response.Headers.Add("Access-Control-Allow-Origin", "*")
+    Add-CorsHeaders $Context
     $Context.Response.ContentLength64 = $Bytes.Length
     $Context.Response.OutputStream.Write($Bytes, 0, $Bytes.Length)
     $Context.Response.Close()
@@ -1558,7 +1617,7 @@ function ConvertTo-ProjectReportHtml {
 @"
 <!doctype html><html lang="de"><head><meta charset="utf-8"><title>Projektbericht - $(& $encode $project.name)</title>
 <style>body{max-width:920px;margin:36px auto;padding:0 24px;color:#1c2733;font:14px/1.5 Arial,sans-serif}h1{margin-bottom:0}h2{margin-top:34px;border-bottom:2px solid #258bd1;padding-bottom:6px}small{color:#506274}table{border-collapse:collapse;width:100%}th,td{padding:8px;border-bottom:1px solid #d7e0e7;text-align:left;vertical-align:top}th{background:#edf6fb}code{color:#1267a2}li{margin:8px 0}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}.meta div{padding:12px;background:#f3f7fa;border-radius:8px}.meta strong{display:block}@media print{body{margin:0;max-width:none}h2{break-after:avoid}table{font-size:11px}}</style></head><body>
-<p><small>MyLiteratureVault - lokaler Projektbericht - erstellt am $(& $encode (Get-Date -Format 'yyyy-MM-dd HH:mm'))</small></p><h1>$(& $encode $project.name)</h1><p>$(& $encode $question)</p>
+<p><small>LiteratureVault - lokaler Projektbericht - erstellt am $(& $encode (Get-Date -Format 'yyyy-MM-dd HH:mm'))</small></p><h1>$(& $encode $project.name)</h1><p>$(& $encode $question)</p>
 <div class="meta"><div><strong>Status</strong>$(& $encode $project.status)</div><div><strong>Aufgaben</strong>$($tasks.Count) gesamt / $(@($tasks | Where-Object { $_.status -ne 'done' }).Count) offen</div><div><strong>Code-Historie</strong>$($History.commits.Count) Commits / $($History.mergeCount) Merges</div></div>
 <h2>Projektbrief</h2><p><strong>Ziel:</strong> $(& $encode $project.paperGoal)</p><p><strong>Hypothese:</strong> $(& $encode $project.hypothesis)</p><p><strong>Gliederung:</strong><br>$(& $encode $project.outline)</p>
 <h2>Aufgaben</h2><table><thead><tr><th>Nr.</th><th>Titel</th><th>Status</th><th>Termin</th></tr></thead><tbody>$taskRows</tbody></table>
@@ -1589,7 +1648,7 @@ function New-ProjectReportPdfBytes {
     $project = $History.project
     $lines = [Collections.Generic.List[string]]::new()
     foreach ($line in @(
-        "MyLiteratureVault - Projektbericht", "Projekt: $($project.name)", "Erstellt: $(Get-Date -Format 'yyyy-MM-dd HH:mm')", "", "Forschungsfrage: $($project.researchQuestion)", "Ziel: $($project.paperGoal)", "Hypothese: $($project.hypothesis)", "", "Aufgaben:")) { [void]$lines.Add((ConvertTo-PdfSafeText $line)) }
+        "LiteratureVault - Projektbericht", "Projekt: $($project.name)", "Erstellt: $(Get-Date -Format 'yyyy-MM-dd HH:mm')", "", "Forschungsfrage: $($project.researchQuestion)", "Ziel: $($project.paperGoal)", "Hypothese: $($project.hypothesis)", "", "Aufgaben:")) { [void]$lines.Add((ConvertTo-PdfSafeText $line)) }
     foreach ($task in @($project.todos)) { [void]$lines.Add((ConvertTo-PdfSafeText "# $($task.issueNumber) [$($task.status)] $($task.title)")) }
     if (-not @($project.todos).Count) { [void]$lines.Add('Keine lokalen Aufgaben.') }
     [void]$lines.Add(''); [void]$lines.Add('Git-Historie:')
@@ -1957,7 +2016,7 @@ $script:listener = New-Object Net.HttpListener
 $prefix = "http://localhost:$Port/"
 $script:listener.Prefixes.Add($prefix)
 $script:listener.Start()
-Write-Host "MyLiteratureVault UI laeuft: $prefix" -ForegroundColor Green
+Write-Host "LiteratureVault UI laeuft: $prefix" -ForegroundColor Green
 if ($OpenBrowser) { Start-Process $prefix }
 
 try {
@@ -1966,6 +2025,10 @@ try {
         try {
             $context = $script:listener.GetContext()
             $path = $context.Request.Url.AbsolutePath
+            if (-not (Test-RequestTrusted $context.Request)) {
+                Send-Json $context @{ error = "Zugriff nur von der LiteratureVault-Oberfläche erlaubt." } 403
+                continue
+            }
             if ($path.StartsWith("/api/")) { Handle-Api $context $path } else { Serve-File $context $path }
         } catch [System.Net.HttpListenerException] {
             # Ein abgebrochener Browser-Request darf den lokalen Server nicht

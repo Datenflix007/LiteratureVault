@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "Bitte zitieren Sie LiteratureVault mit diesen Angaben."
+type: software
+title: "LiteratureVault: Forschungsprojekte, Literaturrecherche und Zotero lokal verbinden"
+version: 0.5.0
+date-released: 2026-12-23
+license: MIT
+repository-code: "https://github.com/Datenflix007/LiteratureVault"
+url: "https://datenflix007.github.io/src/literaturevault.html"
+authors:
+  - family-names: Staacke
+    given-names: Felix
+    orcid: "https://orcid.org/0009-0002-0989-236X"
+    affiliation: "Friedrich-Schiller-Universität Jena"
+keywords:
+  - Zotero
+  - Literaturverwaltung
+  - Literaturrecherche
+  - WebDAV
+  - Digital Humanities

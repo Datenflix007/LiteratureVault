@@ -1,15 +1,21 @@
-# MyLiteratureVault
+# LiteratureVault
 
-![1792278621082](image/README/1792278621082.png)
+![Übersicht mit zwei Beispielprojekten](docs/screenshots/uebersicht.png)
 
-MyLiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
+LiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
 WebDAV-Speicher. Literatur, Quellen, Aufgaben und Projektordner bleiben dabei
 auf Ihrem Rechner bzw. in Ihrem bereits synchronisierten Cloud-Ordner – nicht
 in GitHub und nicht in Git LFS.
 
+> **Beta (Version 0.5.0).** Die Fassung ohne Docker wurde unter Linux
+> gestartet und getestet (WebDAV, Oberfläche, Projekte), unter Windows und
+> macOS steht ein vollständiger Durchlauf noch aus.
+> Legen Sie vor dem ersten Einsatz eine Sicherung Ihrer Zotero-Bibliothek an
+> und melden Sie Fehler unter
+> [Issues](https://github.com/Datenflix007/LiteratureVault/issues).
+
 ### Was Sie vorher brauchen
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Zotero 10](https://www.zotero.org/download/)
 - Einen **lokalen** Ordner, den OneDrive, Nextcloud Desktop oder Dropbox bereits
   synchronisiert. Ein Freigabelink allein reicht nicht aus.
@@ -17,20 +23,38 @@ in GitHub und nicht in Git LFS.
 ### 1. Starten
 
 1. Dieses Repository herunterladen oder klonen.
-2. Im Projektordner `.env.example` nach `.env` kopieren, zum Beispiel mit
-   `Copy-Item .env.example .env` in PowerShell.
-3. Nur die lokale `.env` öffnen und die Werte eintragen. Insbesondere benötigen
-   WebDAV-Benutzername und -Passwort sowie `ZOTERO_STORAGE_PATH` einen Wert.
-4. Im Projektordner `quickstart.bat` doppelklicken.
-5. Warten, bis `Fertig! Alle Dienste laufen.` erscheint. Danach öffnet sich die
+2. Im Projektordner starten:
+   - **Windows:** `quickstart.bat` doppelklicken.
+   - **macOS / Linux:** im Terminal `./quickstart.sh` ausführen (benötigt
+     [PowerShell 7](https://learn.microsoft.com/de-de/powershell/scripting/install/installing-powershell)
+     für die Oberfläche; das Skript bietet die Installation an).
+3. Beim ersten Start die Fragen beantworten (Cloud-Anbieter und Ordner). Die
+   GitHub-Angaben können leer bleiben. Die Antworten stehen danach in der
+   lokalen Datei `.env`.
+4. Warten, bis `Fertig! Alle Dienste laufen.` erscheint. Danach öffnet sich die
    Oberfläche unter [http://localhost:8765](http://localhost:8765).
 
-Der erste Docker-Start darf etwas dauern: Das Windows-Skript wartet bis zu vier
-Minuten auf Docker Desktop und danach bis zu acht Minuten auf WebDAV. Währenddessen
-ist `Container zotero-webdav Creating` normal; auch ein asynchrones Erzeugen des
-Containers wird weiter abgewartet. Nach einem frischen Docker-Desktop-Start
-versucht der Quickstart den Container bis zu drei Mal. Erst wenn die Wartezeit
-abläuft, zeigt das Skript Status und letzte Container-Logs als Fehlerhilfe.
+Docker wird nicht mehr benötigt. Der WebDAV-Server für Zotero ist
+[rclone](https://rclone.org/): Der Quickstart lädt beim ersten Start die
+passende Programmdatei für Windows, macOS oder Linux nach `.tools/rclone/`,
+prüft ihre SHA-256-Prüfsumme und startet sie nur für diesen Rechner
+(`127.0.0.1:8080`, nicht aus dem WLAN erreichbar). Ein bereits installiertes
+`rclone` wird mitbenutzt. Beim ersten Start erzeugt der Quickstart außerdem ein
+zufälliges WebDAV-Passwort in `.env`.
+
+Wer den bisherigen Docker-Container behalten möchte, setzt in `.env`
+`WEBDAV_BACKEND=docker`. Beim Umstieg von Docker auf rclone den alten
+Container einmalig mit `docker compose down` entfernen, sonst belegt er
+weiterhin Port 8080. Die Daten liegen in beiden Fällen im selben Ordner
+(`ZOTERO_STORAGE_PATH`).
+
+### Zugriffsschutz der lokalen Oberfläche
+
+Der lokale Server unter `localhost:8765` beantwortet nur Anfragen der eigenen
+Oberfläche und von `https://datenflix007.github.io`. Anfragen anderer
+Webseiten werden mit 403 abgewiesen, damit keine fremde Seite Projekte ändern
+oder mit dem GitHub-Token Issues anlegen kann. Weitere Origins lassen sich in
+`.env` unter `VAULT_ALLOWED_ORIGINS` (kommagetrennt) freigeben.
 
 ### Lokaler Projekt-Graph
 
@@ -44,6 +68,8 @@ in Git LFS aufgenommen.
 
 Unter Windows lädt `quickstart.bat` beim ersten Start die offizielle SQLite-
 Kommandozeile nach `.tools/sqlite/sqlite3.exe` und prüft sie vor dem UI-Start.
+Unter macOS und Linux wird das installierte `sqlite3` benutzt (Linux z. B.
+`sudo apt install sqlite3`).
 Danach arbeitet die Zeitlinie offline und ohne separaten Datenbankserver.
 
 ### 2. Zotero einmalig verbinden
@@ -68,7 +94,7 @@ Der Quickstart legt darin auch den benötigten Unterordner `zotero` an: Zotero
 schreibt seine Anhangsdateien automatisch nach `…/zotero/<Schlüssel>.zip`.
 Die in Zotero eingetragene URL bleibt trotzdem `http://localhost:8080`.
 
-### 3. MyLiteratureVault-Plugin installieren
+### 3. LiteratureVault-Plugin installieren
 
 Das Plugin ist erforderlich, damit neu angelegte Projekte als Zotero-Sammlungen
 erscheinen und Recherchetreffer importiert werden können.
@@ -80,11 +106,11 @@ erscheinen und Recherchetreffer importiert werden können.
    ```
 2. In Zotero **Extras → Erweiterungen → Zahnrad → Add-on aus Datei
    installieren…** wählen.
-3. `dist\myliteraturevault-zotero.xpi` auswählen und Zotero neu starten.
-4. In Zotero **Ansicht → MyLiteratureVault-Projekte mit Zotero
+3. `dist\literaturevault-zotero.xpi` auswählen und Zotero neu starten.
+4. In Zotero **Ansicht → LiteratureVault-Projekte mit Zotero
    synchronisieren** wählen.
 
-Die Erweiterung ist Version **0.4.4** und für Zotero `10.0.*` vorgesehen. Sie
+Die Erweiterung ist Version **0.5.0** und für Zotero `10.0.*` vorgesehen. Sie
 prüft beim Start und danach etwa alle 30 Sekunden, ob ein Abgleich ansteht.
 
 ## So benutzen Sie das Tool
@@ -258,9 +284,9 @@ Sammlungen geschieht bewusst nicht automatisch durch den Abgleich.
 
 | Problem                                        | Erste Lösung                                                                                                                      |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `Container zotero-webdav Creating`           | Warten, bis der Quickstart die WebDAV-Prüfung beendet. Bei Ablauf: Docker Desktop öffnen und `quickstart.bat` erneut starten.  |
+| WebDAV-Server startet nicht                    | `webdav.log` ansehen. Häufigste Ursache: Port 8080 ist noch vom alten Docker-Container belegt (`docker compose down`).           |
 | Oberfläche nicht erreichbar                   | `check-status.bat` ausführen; bei Bedarf `start-ui.bat` starten.                                                              |
-| Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → MyLiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
+| Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → LiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
 | Treffer fehlen oder ein Provider meldet Fehler | Provider erneut versuchen oder andere Quelle aktivieren. Ergebnisse und Fehler eines Providers blockieren die übrigen nicht.      |
 | Keine Anhänge in GitHub                       | Das ist korrekt: Anhänge und Forschungsdaten bleiben im externen Speicher.                                                        |
 
@@ -289,12 +315,13 @@ node .\tests\zotero-collection-move.tests.mjs
 
 | Bestandteil                             | Aufgabe                                                                          |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
-| `quickstart.ps1` / `quickstart.bat` | Richtet die lokale Konfiguration ein und startet Docker, WebDAV, UI und Monitor. |
-| `docker-compose.yml`                  | Bindet den externen Speicher als WebDAV-Volume ein.                              |
+| `quickstart.ps1` / `quickstart.bat` | Richtet die lokale Konfiguration ein und startet WebDAV (rclone), UI und Monitor. |
+| `quickstart.sh`                       | Dasselbe für macOS und Linux.                                                    |
+| `docker-compose.yml`                  | Optionaler Docker-Weg für WebDAV (`WEBDAV_BACKEND=docker`).                      |
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |
-| `build-zotero-plugin.ps1`             | Erzeugt `dist/myliteraturevault-zotero.xpi`.                                   |
+| `build-zotero-plugin.ps1`             | Erzeugt `dist/literaturevault-zotero.xpi`.                                   |
 
 Weitere technische Details für die Erweiterung stehen in
 [zotero-plugin/README.md](zotero-plugin/README.md).
@@ -315,3 +342,10 @@ Laufzeitprotokolle, den lokalen Fallback `data/` und die
 generierte XPI-Datei. Zotero-Anhänge, private Forschungsprojektdateien und
 lokale Zugänge gehören ausschließlich in den externen, synchronisierten
 Speicher.
+
+## Lizenz und Zitieren
+
+LiteratureVault steht unter der [MIT-Lizenz](LICENSE), © 2026 Felix Staacke.
+Angaben zum Zitieren stehen in [CITATION.cff](CITATION.cff). rclone und SQLite
+sind nicht enthalten; sie werden beim ersten Start von den offiziellen Seiten
+geladen und haben eigene Lizenzen.

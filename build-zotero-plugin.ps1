@@ -3,8 +3,8 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent -Path $MyInvocation.MyCommand.Definition
 $PluginDir = Join-Path $ScriptDir "zotero-plugin"
 $DistDir = Join-Path $ScriptDir "dist"
-$ZipPath = Join-Path $DistDir "myliteraturevault-zotero.zip"
-$XpiPath = Join-Path $DistDir "myliteraturevault-zotero.xpi"
+$ZipPath = Join-Path $DistDir "literaturevault-zotero.zip"
+$XpiPath = Join-Path $DistDir "literaturevault-zotero.xpi"
 
 if (-not (Test-Path $PluginDir)) {
     throw "zotero-plugin Ordner nicht gefunden."

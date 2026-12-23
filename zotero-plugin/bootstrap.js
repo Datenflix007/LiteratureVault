@@ -1,9 +1,9 @@
-var MyLiteratureVault;
+var LiteratureVault;
 
 const PROJECTS_API_URL = "http://localhost:8765/api/projects";
 
 function log(message) {
-  Zotero.debug("MyLiteratureVault: " + message);
+  Zotero.debug("LiteratureVault: " + message);
 }
 
 function getProjectCollectionName(project, projects) {
@@ -231,7 +231,7 @@ function showSyncResult(window, result) {
     ? "\n" + result.missingItems + " verknüpfte Einträge wurden in Zotero nicht gefunden."
     : "";
   const importsMessage = result.importedItems ? "\n" + result.importedItems + " Recherchetreffer neu in Zotero angelegt." : "";
-  window.alert("MyLiteratureVault\n\n" + collectionsMessage + itemsMessage + importsMessage + missingMessage);
+  window.alert("LiteratureVault\n\n" + collectionsMessage + itemsMessage + importsMessage + missingMessage);
 }
 
 function installMenuItem(window, id, label, callback) {
@@ -255,7 +255,7 @@ function install() {
 
 async function startup({ id, version, rootURI }) {
   log("Starting");
-  MyLiteratureVault = {
+  LiteratureVault = {
     id,
     version,
     rootURI,
@@ -278,7 +278,7 @@ async function startup({ id, version, rootURI }) {
         } catch (error) {
           log("Project sync skipped: " + error);
           if (interactive && window) {
-            window.alert("MyLiteratureVault\n\nProjekt-Synchronisation fehlgeschlagen: " + error.message);
+            window.alert("LiteratureVault\n\nProjekt-Synchronisation fehlgeschlagen: " + error.message);
           }
           return null;
         } finally {
@@ -295,13 +295,13 @@ async function startup({ id, version, rootURI }) {
       installMenuItem(
         window,
         "myliteraturevault-open-ui",
-        "MyLiteratureVault öffnen",
+        "LiteratureVault öffnen",
         () => this.openUi(window)
       );
       installMenuItem(
         window,
         "myliteraturevault-sync-projects",
-        "MyLiteratureVault-Projekte mit Zotero synchronisieren",
+        "LiteratureVault-Projekte mit Zotero synchronisieren",
         () => this.syncProjects({ window, interactive: true })
       );
     },
@@ -333,26 +333,26 @@ async function startup({ id, version, rootURI }) {
     }
   };
 
-  MyLiteratureVault.addToAllWindows();
-  MyLiteratureVault.syncProjects();
-  MyLiteratureVault.syncTimer = setInterval(() => MyLiteratureVault.syncProjects(), 30000);
+  LiteratureVault.addToAllWindows();
+  LiteratureVault.syncProjects();
+  LiteratureVault.syncTimer = setInterval(() => LiteratureVault.syncProjects(), 30000);
 }
 
 function onMainWindowLoad({ window }) {
-  MyLiteratureVault?.addToWindow(window);
+  LiteratureVault?.addToWindow(window);
 }
 
 function onMainWindowUnload({ window }) {
-  MyLiteratureVault?.removeFromWindow(window);
+  LiteratureVault?.removeFromWindow(window);
 }
 
 function shutdown() {
   log("Shutting down");
-  if (MyLiteratureVault?.syncTimer) {
-    clearInterval(MyLiteratureVault.syncTimer);
+  if (LiteratureVault?.syncTimer) {
+    clearInterval(LiteratureVault.syncTimer);
   }
-  MyLiteratureVault?.removeFromAllWindows();
-  MyLiteratureVault = undefined;
+  LiteratureVault?.removeFromAllWindows();
+  LiteratureVault = undefined;
 }
 
 function uninstall() {

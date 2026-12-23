@@ -89,7 +89,7 @@ function Invoke-ResearchHttpGet {
     $client = [System.Net.Http.HttpClient]::new($handler)
     try {
         $client.Timeout = [TimeSpan]::FromSeconds(15)
-        [void]$client.DefaultRequestHeaders.UserAgent.ParseAdd("MyLiteratureVault/0.5 (local research metadata client)")
+        [void]$client.DefaultRequestHeaders.UserAgent.ParseAdd("LiteratureVault/0.5 (local research metadata client)")
         $response = $client.GetAsync($Uri).GetAwaiter().GetResult()
         if (-not $response.IsSuccessStatusCode) { throw "HTTP $([int]$response.StatusCode) von $Uri" }
         # Several SRU catalogues send XML without a charset header. HttpClient

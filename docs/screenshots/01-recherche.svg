@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="810" viewBox="0 0 1440 810" role="img" aria-labelledby="title desc">
   <title id="title">Beispielansicht der wissenschaftlichen Metasuche</title>
-  <desc id="desc">Anonymisierte Beispielansicht der MyLiteratureVault-Suche mit Filtern und Treffern aus mehreren Quellen.</desc>
+  <desc id="desc">Anonymisierte Beispielansicht der LiteratureVault-Suche mit Filtern und Treffern aus mehreren Quellen.</desc>
   <defs><linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#07131f"/><stop offset="1" stop-color="#0c1e2d"/></linearGradient><linearGradient id="accent" x1="0" x2="1"><stop stop-color="#2fd3d1"/><stop offset="1" stop-color="#39b866"/></linearGradient></defs>
   <rect width="1440" height="810" fill="url(#bg)"/>
   <rect x="0" width="238" height="810" fill="#081522"/><rect x="238" width="1" height="810" fill="#20364b"/>
   <rect x="25" y="30" width="33" height="33" rx="9" fill="url(#accent)"/><path d="M34 51V41h5v10m6 0V35h5v16" stroke="#07131f" stroke-width="4" stroke-linecap="round"/>
-  <text x="70" y="45" fill="#f3f8fc" font-family="Arial, sans-serif" font-size="18" font-weight="700">MyLiteratureVault</text><text x="70" y="62" fill="#7fa6c2" font-family="Arial, sans-serif" font-size="11">onedrive · externer Speicher</text>
+  <text x="70" y="45" fill="#f3f8fc" font-family="Arial, sans-serif" font-size="18" font-weight="700">LiteratureVault</text><text x="70" y="62" fill="#7fa6c2" font-family="Arial, sans-serif" font-size="11">onedrive · externer Speicher</text>
   <rect x="14" y="95" width="210" height="42" rx="8" fill="#102946" stroke="#2389ec"/><text x="38" y="121" fill="#e7f3ff" font-family="Arial, sans-serif" font-size="15">◇  Übersicht</text>
   <text x="25" y="177" fill="#83a4bd" font-family="Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="2">PROJEKTE</text><text x="25" y="207" fill="#b9d0e1" font-family="Arial, sans-serif" font-size="14">●  Stadtgeschichte</text>
   <text x="286" y="47" fill="#39bdf7" font-family="Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="2">FORSCHEN · ORDNEN · SCHREIBEN</text><text x="286" y="85" fill="#f7fbff" font-family="Arial, sans-serif" font-size="27" font-weight="700">Literatur und Quellen recherchieren</text><text x="286" y="111" fill="#83a4bd" font-family="Arial, sans-serif" font-size="14">Metadaten aus ausgewählten wissenschaftlichen Quellen</text>

@@ -43,7 +43,10 @@ function Get-DefaultStoragePath {
     $oneDrive = @($oneDriveFolders | Where-Object { $_.Name -like "OneDrive - *" } | Select-Object -First 1).FullName
     if ([string]::IsNullOrWhiteSpace($oneDrive)) { $oneDrive = [Environment]::GetEnvironmentVariable("OneDrive") }
     if ([string]::IsNullOrWhiteSpace($oneDrive)) { $oneDrive = Join-Path $env:USERPROFILE "OneDrive" }
-    return (Join-Path $oneDrive "MyLiteratureVault")
+    # Bestehenden Ordner unter dem früheren Namen weiterverwenden
+    $previous = Join-Path $oneDrive "MyLiteratureVault"
+    if (Test-Path -LiteralPath $previous) { return $previous }
+    return (Join-Path $oneDrive "LiteratureVault")
 }
 
 function Get-StoragePath {
@@ -51,6 +54,10 @@ function Get-StoragePath {
     if ([string]::IsNullOrWhiteSpace($storagePath)) { $storagePath = Get-DefaultStoragePath }
     if (-not [IO.Path]::IsPathRooted($storagePath)) { $storagePath = Join-Path $ScriptDir $storagePath }
     return [IO.Path]::GetFullPath($storagePath)
+}
+
+function Test-GitRepository {
+    return [bool](Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $ScriptDir '.git'))
 }
 
 function Ensure-EnvFile {
@@ -86,6 +93,12 @@ function Ensure-EnvFile {
     $shareUrlInput = Read-Host "Optionaler Freigabelink zu diesem Ordner"
     if (-not [string]::IsNullOrWhiteSpace($shareUrlInput)) { $shareUrl = $shareUrlInput }
 
+    # Zufaelliges WebDAV-Passwort statt eines festen Standardwerts
+    $alphabet = [char[]]'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $randomBytes = New-Object byte[] 24
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($randomBytes)
+    $webDavPassword = -join ($randomBytes | ForEach-Object { $alphabet[$_ % $alphabet.Length] })
+
     $lines = @(
         "# GitHub Configuration",
         "GITHUB_USERNAME=$githubUser",
@@ -95,7 +108,9 @@ function Ensure-EnvFile {
         "# WebDAV Server",
         "WEBDAV_URL=http://localhost:8080",
         "WEBDAV_USERNAME=zotero",
-        "WEBDAV_PASSWORD=changeme123",
+        "WEBDAV_PASSWORD=$webDavPassword",
+        "# rclone (Standard, ohne Docker) oder docker (alter Container-Weg)",
+        "WEBDAV_BACKEND=rclone",
         "",
         "# External attachment storage - synced by the provider desktop app, never Git/LFS",
         "STORAGE_PROVIDER=$provider",
@@ -110,15 +125,31 @@ function Ensure-EnvFile {
     [Environment]::SetEnvironmentVariable("STORAGE_PROVIDER", $provider, "Process")
     [Environment]::SetEnvironmentVariable("ZOTERO_STORAGE_PATH", $storagePath, "Process")
     [Environment]::SetEnvironmentVariable("STORAGE_SHARE_URL", $shareUrl, "Process")
-    if ($githubUser)  { git config user.name  $githubUser  | Out-Null }
-    if ($githubEmail) { git config user.email $githubEmail | Out-Null }
-    Write-Ok ".env erstellt und Git-Benutzer gesetzt"
+    [Environment]::SetEnvironmentVariable("WEBDAV_URL", "http://localhost:8080", "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_USERNAME", "zotero", "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_PASSWORD", $webDavPassword, "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_BACKEND", "rclone", "Process")
+    # Ohne Git-Klon (z. B. ZIP-Download) gibt es keinen Git-Benutzer zu setzen
+    if (Test-GitRepository) {
+        if ($githubUser)  { git config user.name  $githubUser  | Out-Null }
+        if ($githubEmail) { git config user.email $githubEmail | Out-Null }
+    }
+    Write-Ok ".env erstellt"
 }
 
 # ----------- Git pull ------------------------------------------------
 
 function Invoke-GitRemotePull {
     Write-Step "[2/7] GitHub-Stand pruefen"
+
+    if (-not (Test-GitRepository)) {
+        Write-Info "Kein Git-Klon (z. B. ZIP-Download) - Aktualisierung uebersprungen."
+        return
+    }
+
+    # Git meldet auch Fortschritt ueber stderr; Windows PowerShell 5.1 wuerde
+    # das bei "Stop" als Abbruch werten. Die Funktion prueft LASTEXITCODE selbst.
+    $ErrorActionPreference = "Continue"
 
     $token = $env:GITHUB_TOKEN
     $auth = if ($token) {
@@ -378,7 +409,7 @@ function Write-WebDavComposeLogs {
     }
 }
 
-function Start-WebDav {
+function Start-WebDavDocker {
     Write-Step "[6/7] WebDAV Container starten"
 
     $storagePath = Get-StoragePath
@@ -463,6 +494,100 @@ function Start-WebDav {
 
 # ----------- Auto-Sync -----------------------------------------------
 
+# ----------- WebDAV ohne Docker (rclone) -----------------------------
+# Zotero braucht nur einen kleinen WebDAV-Server fuer die Anhaenge. rclone
+# ist eine einzelne Programmdatei; Docker Desktop und WSL2 sind dafuer nicht
+# mehr noetig. Mit WEBDAV_BACKEND=docker in .env bleibt der Container-Weg.
+
+$RcloneVersion = 'v1.68.2'
+$RcloneSha256 = @{
+    'windows-amd64' = '812bf76cc02c04cf6327f3683f3d5a88e47d36c39db84c1a745777496be7d993'
+    'windows-arm64' = 'cbc6584266cf62bb9f4df912cb00d566c1cbc50ce2748f5e433f1937209e807e'
+}
+
+function Ensure-Rclone {
+    Write-Step "[4/7] WebDAV-Server (rclone) pruefen"
+
+    $toolsRoot = Join-Path $ScriptDir '.tools\rclone'
+    $exe = Join-Path $toolsRoot 'rclone.exe'
+    if (-not (Test-Path -LiteralPath $exe)) {
+        $system = Get-Command rclone -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($system) {
+            $exe = $system.Source
+        } else {
+            $arch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq 'Arm64') { 'arm64' } else { 'amd64' }
+            $name = "rclone-$RcloneVersion-windows-$arch"
+            $archive = Join-Path ([IO.Path]::GetTempPath()) "$name.zip"
+            $extract = Join-Path ([IO.Path]::GetTempPath()) "$name-extract"
+            try {
+                Write-Info "Lade rclone $RcloneVersion ($arch) einmalig von GitHub..."
+                Invoke-WebRequest -Uri "https://github.com/rclone/rclone/releases/download/$RcloneVersion/$name.zip" -OutFile $archive -UseBasicParsing
+                $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($hash -ne $RcloneSha256["windows-$arch"]) { throw "Pruefsumme von rclone stimmt nicht. Download abgebrochen." }
+                Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+                New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
+                Copy-Item -LiteralPath (Join-Path $extract "$name\rclone.exe") -Destination $exe -Force
+            } finally {
+                Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $extract -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+    $versionText = (& $exe version 2>&1 | Select-Object -First 1)
+    if ($LASTEXITCODE -ne 0) { throw "rclone ist nicht ausfuehrbar: $exe" }
+    $script:RcloneExe = $exe
+    Write-Ok "rclone bereit ($versionText)"
+}
+
+function Start-WebDavRclone {
+    Write-Step "[5/7] WebDAV-Server starten"
+
+    $storagePath = Get-StoragePath
+    $env:ZOTERO_STORAGE_PATH = $storagePath
+    foreach ($dir in @($storagePath, (Join-Path $storagePath "zotero"), (Join-Path $storagePath "Projekte"))) {
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    }
+    Write-Info "Externer Speicher: $storagePath"
+
+    if (Test-WebDavReady) {
+        Write-Ok "WebDAV antwortet bereits auf http://localhost:8080"
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace("$env:WEBDAV_PASSWORD")) { throw "WEBDAV_PASSWORD fehlt in .env." }
+
+    # Zugangsdaten per Umgebungsvariable, damit das Passwort nicht in der
+    # Prozessliste steht. Nur an 127.0.0.1 gebunden: keine Firewall-Abfrage,
+    # nicht aus dem WLAN erreichbar.
+    $user = "$env:WEBDAV_USERNAME".Trim()
+    if (-not $user) { $user = "zotero" }
+    $env:RCLONE_USER = $user
+    $env:RCLONE_PASS = "$env:WEBDAV_PASSWORD"
+    try {
+        $logFile = Join-Path $ScriptDir 'webdav.log'
+        $process = Start-Process -FilePath $script:RcloneExe `
+            -ArgumentList @('serve', 'webdav', "`"$storagePath`"", '--addr', '127.0.0.1:8080') `
+            -WindowStyle Hidden -RedirectStandardError $logFile -PassThru
+    } finally {
+        Remove-Item Env:RCLONE_USER -ErrorAction SilentlyContinue
+        Remove-Item Env:RCLONE_PASS -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "Warte auf WebDAV" -NoNewline
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-WebDavReady) {
+            Write-Host " OK"
+            Write-Ok "WebDAV laeuft auf http://localhost:8080 (rclone, PID: $($process.Id))"
+            return
+        }
+        Start-Sleep -Seconds 1
+        Write-Host "." -NoNewline
+    }
+    Write-Host ""
+    if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile -Tail 20 | ForEach-Object { Write-Host "  $_" } }
+    throw "WebDAV-Server ist nicht gestartet. Siehe webdav.log (laeuft evtl. schon etwas auf Port 8080?)."
+}
+
 function Start-AutoSync {
     Write-Step "[7/7] Auto-Sync und UI starten"
 
@@ -499,7 +624,7 @@ function Ensure-SqliteDriver {
         $architecture = if ([Environment]::Is64BitOperatingSystem -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq 'Arm64') { 'arm64' } else { 'x64' }
         $version = '3540100'
         $download = "https://www.sqlite.org/2026/sqlite-tools-win-$architecture-$version.zip"
-        $archive = Join-Path ([IO.Path]::GetTempPath()) ("myliteraturevault-sqlite-$version.zip")
+        $archive = Join-Path ([IO.Path]::GetTempPath()) ("literaturevault-sqlite-$version.zip")
         try {
             New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
             Write-Info "SQLite-Treiber wird einmalig aus der offiziellen SQLite-Ausgabe geladen."
@@ -571,16 +696,21 @@ function Start-VaultUi {
 
 Clear-Host
 Write-Host "==========================================" -ForegroundColor Blue
-Write-Host " MyLiteratureVault Quickstart             " -ForegroundColor Blue
+Write-Host " LiteratureVault Quickstart             " -ForegroundColor Blue
 Write-Host "==========================================" -ForegroundColor Blue
 
 try {
     Ensure-EnvFile
     Invoke-GitRemotePull
     Ensure-ZoteroInstalled
-    Ensure-DockerInstalled
-    Start-DockerDesktop
-    Start-WebDav
+    if ("$env:WEBDAV_BACKEND".Trim().ToLowerInvariant() -eq "docker") {
+        Ensure-DockerInstalled
+        Start-DockerDesktop
+        Start-WebDavDocker
+    } else {
+        Ensure-Rclone
+        Start-WebDavRclone
+    }
     Start-AutoSync
     Ensure-SqliteDriver
     Start-VaultUi
@@ -612,7 +742,7 @@ if ($script:FirstRun) {
     Write-Host "     Methode:   WebDAV"
     Write-Host "     URL:       http://localhost:8080"
     Write-Host "     Benutzer:  zotero"
-    Write-Host "     Passwort:  changeme123"
+    Write-Host "     Passwort:  siehe WEBDAV_PASSWORD in .env"
     Write-Host "     Dann: 'Server pruefen' klicken"
     Write-Host ""
     Write-Host "Druecke Enter, wenn Zotero eingerichtet ist..." -ForegroundColor DarkGray

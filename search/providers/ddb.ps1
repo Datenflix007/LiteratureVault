@@ -1,4 +1,4 @@
-function Get-DdbValues {
+﻿function Get-DdbValues {
     param($Value)
     if ($null -eq $Value) { return @() }
     if ($Value -is [string] -or $Value -is [ValueType]) { return @("$Value".Trim() | Where-Object { $_ }) }
@@ -40,12 +40,12 @@ function Invoke-DdbResearchProvider {
     }
     $results = @()
     foreach ($item in $items) {
-        $id = "@((Get-DdbFieldValues $item @('id', 'identifier'))[0])"
-        $title = "@((Get-DdbFieldValues $item @('title', 'label', 'name'))[0])"
-        $year = "@((Get-DdbFieldValues $item @('year', 'date', 'time'))[0])"
+        $id = "$(@(Get-DdbFieldValues $item @('id', 'identifier'))[0])"
+        $title = "$(@(Get-DdbFieldValues $item @('title', 'label', 'name'))[0])"
+        $year = "$(@(Get-DdbFieldValues $item @('year', 'date', 'time'))[0])"
         if ($year -match '(1[5-9]|20)\d{2}') { $year = $matches[0] }
         $sourceUrl = if ($id) { "https://www.deutsche-digitale-bibliothek.de/item/$id" } else { 'https://www.deutsche-digitale-bibliothek.de/' }
-        $results += New-NormalizedResearchResult -Provider 'ddb' -ProviderRecordId $id -Title $title -Authors (Get-DdbFieldValues $item @('creator', 'author', 'person')) -PublicationYear $year -PublicationType "@((Get-DdbFieldValues $item @('type', 'objecttype', 'documentType'))[0])" -Abstract "@((Get-DdbFieldValues $item @('description', 'abstract', 'snippet'))[0])" -Keywords (Get-DdbFieldValues $item @('subject', 'keywords', 'topic')) -Language "@((Get-DdbFieldValues $item @('language'))[0])" -SourceUrl $sourceUrl -Publisher "@((Get-DdbFieldValues $item @('provider', 'institution', 'dataProvider'))[0])"
+        $results += New-NormalizedResearchResult -Provider 'ddb' -ProviderRecordId $id -Title $title -Authors (Get-DdbFieldValues $item @('creator', 'author', 'person')) -PublicationYear $year -PublicationType "$(@(Get-DdbFieldValues $item @('type', 'objecttype', 'documentType'))[0])" -Abstract "$(@(Get-DdbFieldValues $item @('description', 'abstract', 'snippet'))[0])" -Keywords (Get-DdbFieldValues $item @('subject', 'keywords', 'topic')) -Language "$(@(Get-DdbFieldValues $item @('language'))[0])" -SourceUrl $sourceUrl -Publisher "$(@(Get-DdbFieldValues $item @('provider', 'institution', 'dataProvider'))[0])"
     }
     return [PSCustomObject]@{ results = @($results); total = $total }
 }
