@@ -157,12 +157,21 @@ Mehrere Kataloge werden gleichzeitig gefragt, die schnellen zuerst, und Treffer
 erscheinen laufend. Gleiche
 Titel aus mehreren Katalogen werden zusammengelegt.
 
+Unter dem Suchfeld steht, wo gesucht wird: **Empfohlen**, **Region**,
+**Deutschsprachig**, **International**, **Aufsätze**, **Alte Drucke** oder
+**Alles**. Ein Klick genügt. **Anpassen** öffnet die Liste aller Kataloge mit
+Suchfeld; was Sie dort ändern, bleibt als **Eigene Auswahl** gespeichert. Die
+Suche nach Archivalien und nach Personen funktioniert genauso.
+
 | Gruppe | Kataloge |
 | --- | --- |
-| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, Herzog August Bibliothek, SUB Göttingen, Bauhaus-Universität Weimar, K10plus Südwest (SWB), SLUB Dresden, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, SUDOC, Koninklijke Bibliotheek, Biblioteka Narodowa, Nasjonalbiblioteket, Harvard Library, LIBRIS (anfangs abgeschaltet), Open Library, ZDB, EZB; anfangs abgeschaltet: Hamburg, Kiel, Greifswald, Rostock, Schwerin, Hannover, Magdeburg |
-| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL, OpenAIRE, Digitale Bibliothek Thüringen, edoc der HU Berlin; Semantic Scholar anfangs abgeschaltet |
+| Thüringen, Sachsen-Anhalt, Sachsen | ThULB Jena, Herzogin Anna Amalia Bibliothek, ULB Sachsen-Anhalt, UB Erfurt mit Forschungsbibliothek Gotha, Bauhaus-Universität Weimar, UB Magdeburg, SLUB Dresden |
+| Deutschland, Österreich, Schweiz | Deutsche Nationalbibliothek, K10plus/GVK, K10plus Südwest (SWB), ZDB, EZB, SUB Hamburg, UB Kiel, UB Greifswald, UB Rostock, Landesbibliothek Schwerin, Leibniz Bibliothek Hannover, Herzog August Bibliothek, SUB Göttingen, hbz-Verbund, Österreichische Nationalbibliothek, Österreichischer Verbund, swisscovery |
+| Europa | Oxford (Bodleian), National Library of Scotland, Norwegischer Verbund (BIBSYS), Nasjonalbiblioteket, LIBRIS, Koninklijke Bibliotheek, Bibliothèque nationale de France, SUDOC, Katalonischer Verbund (CCUC), SBN Italien, Biblioteka Narodowa |
+| Weltweit | Harvard Library, Princeton, University of Pennsylvania, Orbis Cascade Alliance, CiNii Japan, National Diet Library, Open Library |
+| Aufsätze und Forschung | OpenAlex, Crossref, OpenAIRE, Online Contents, DOAJ, DataCite, Zenodo, HAL, theses.fr, Digitale Bibliothek Thüringen, edoc HU Berlin, KOPS Konstanz, Helda Helsinki, Semantic Scholar |
 | Alte Drucke und Digitalisate | VD 17, VD 18, CERL Heritage of the Printed Book, IKAR (Landkarten), Wellcome Collection, Deutsches Textarchiv, Internet Archive, Wikisource |
-| Fachdatenbanken | Zenon (Archäologie), EconBiz (Wirtschaft), ERIC (Bildung) und arXiv (Informatik), anfangs abgeschaltet |
+| Fachdatenbanken | Zenon (Archäologie), EconBiz (Wirtschaft), ERIC (Bildung), arXiv (Informatik), Europe PMC (Medizin), J-STAGE (Japan) |
 
 JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
 öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
@@ -175,7 +184,10 @@ Suchwörtern im Browser.
 **Recherche → Archivalien und Bilder** fragt mit einem Ort oder Thema
 Archivportal-D, Kalliope, die Sammlungen der ThULB Jena (Collections@UrMEL),
 museum-digital, Deutsche Digitale Bibliothek, Wikimedia Commons, EHRI, das
-Schwedische Reichsarchiv, Arachne und das Victoria and Albert Museum. Mit
+Schwedische Reichsarchiv, das schwedische Kulturerbe (K-samsök), Arachne, das
+Victoria and Albert Museum, das Smithsonian, das Cleveland Museum of Art, das
+Statens Museum for Kunst in Kopenhagen, Digital Commonwealth und die Bilder,
+Karten, Filme und Tonaufnahmen des Internet Archive. Mit
 eigenem Schlüssel kommen Europeana und NARA dazu. **Personen am Ort** listet
 Einträge von Open Archives zu einem Ortsnamen, für deutsche Orte vor allem aus
 der NSDAP-Mitgliederkartei. Orte gleichen Namens stehen dort zusammen, und ein
@@ -183,7 +195,7 @@ Eintrag ist nur ein Hinweis auf die Karte.
 
 ### In Zeitungen und Volltexten suchen
 
-**Recherche → Zeitungen und Volltexte** durchsucht elf Bestände. Die Zahl hinter
+**Recherche → Zeitungen und Volltexte** durchsucht 15 Bestände. Die Zahl hinter
 jedem Namen zeigt, wo es Treffer gibt.
 
 | Bestand | Inhalt |
@@ -194,6 +206,9 @@ jedem Namen zeigt, wo es Treffer gibt.
 | Niederlande, Norwegen | Delpher und Nasjonalbiblioteket, auch deutsche Besatzungszeitungen |
 | Schulbücher | GEI-Digital, 1648 bis 1921 |
 | Börsenblatt, Gartenlaube, Textarchiv, Reichstag, Dingler | Korpora des DWDS |
+| Internet Archive | Volltext gescannter Bücher und Zeitschriften; der dortige Dienst fällt zeitweise aus |
+| Wikisource, deutsch und englisch | Lexika wie ADB, Pierer, Meyers und Encyclopædia Britannica 1911 |
+| Old Bailey | Londoner Strafprozesse, 1674 bis 1913 |
 
 Mehrere Wörter müssen auf derselben Seite oder im selben Text stehen, `"feste
 Wendung"` hält Wörter zusammen, `-Wort` schließt aus, `Wort*` steht für jede
