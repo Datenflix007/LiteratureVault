@@ -330,6 +330,8 @@ aus dem Material werden vorgeschlagen.
   Artikel, ein Klick legt ihn an.
 ![Personennetz mit Familie, Briefen und Institutionen](docs/screenshots/personen-netz.png)
 
+Die Briefe in beiden Bildern sind Testdaten.
+
 - **Netz:** zeigt, wer mit wem verwandt war, Briefe wechselte, lernte oder
   arbeitete. **Verbindung von … zu …** sucht den kürzesten Weg zwischen zwei
   Personen. Ausgabe als Bild, CSV oder GraphML für Gephi.
