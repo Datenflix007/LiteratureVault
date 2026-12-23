@@ -34,7 +34,7 @@ export function excerpt(text, before = 130, after = 300) {
 export function parsePress(d) {
   return { total: d.response?.numFound || 0, pages: (d.response?.docs || []).map((x) => {
     const date = String([].concat(x.publication_date || "")[0]).slice(0, 10), page = Number([].concat(x.pagenumber || 0)[0]) || Number((/FILE_(\d+)|FULLTEXT_(\d+)/.exec(x.id) || []).slice(1).find(Boolean)) || 0;
-    return { id: x.id, paper: clean(String(x.paper_title || "").split(/\s[:;]\s/)[0]), full: clean(x.paper_title), date, year: Number(date.slice(0, 4)) || 0, page, place: [].concat(x.place_of_distribution || [])[0] || "", holder: x.provider || "", snippets: (d.highlighting?.[x.id]?.plainpagefulltext || []).map(excerpt), url: pageLink(x.id, page) };
+    return { id: x.id, paper: clean(String(x.paper_title || "").split(/\s[:;]\s|,\s*\d\d-/)[0]), full: clean(x.paper_title), date, year: Number(date.slice(0, 4)) || 0, page, place: [].concat(x.place_of_distribution || [])[0] || "", holder: x.provider || "", snippets: (d.highlighting?.[x.id]?.plainpagefulltext || []).map(excerpt), url: pageLink(x.id, page) };
   }) };
 }
 export const searchPress = async (q, { from, to, place, paper, start = 0, rows = PAGE, signal } = {}) => parsePress(await get({ q: pressQuery(q, { place, paper }), ...between(from, to), start: String(start), rows: String(rows), fl: "id,pagenumber,paper_title,provider,publication_date,place_of_distribution", hl: "true", "hl.fl": "plainpagefulltext", "hl.snippets": "3", "hl.fragsize": "260" }, { signal }));

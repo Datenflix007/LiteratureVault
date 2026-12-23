@@ -2,7 +2,7 @@
 // Server statt über einen eigenen Cloudflare-Proxy.
 import { vaultFetch, vaultJson } from "./net.js";
 import { clean, describePerson, fold, fullName, surnames } from "./names.js";
-import { pressItem, searchPress } from "./press.js";
+import { pressItem, pressPhrase, searchPress } from "./press.js";
 import { kalliopeUrl, parseKalliope } from "./people.js";
 import { MANIFEST_URL, COLLECTIONS, catalogUrl, parseManifest, parseRoll, rollUrl, searchFrames, selectRolls } from "./nsdap.js";
 
@@ -247,8 +247,10 @@ export function kalliopeHits(data, person, source, now = new Date()) {
 const kalliope = {
   id: "kalliope", name: "Kalliope", about: "Briefe, Nachlässe und Autographen", link: (p) => "https://kalliope-verbund.info/de/query?q=" + encodeURIComponent(fullName(p)),
   async search(person, options) {
-    const names = surnames(person).map((n) => '"' + n.replace(/"/g, "") + '"'), query = (names.length > 1 ? "(" + names.join(" or ") + ")" : names[0]) + (person.firstName ? ' and "' + clean(person.firstName).split(" ")[0].replace(/"/g, "") + '"' : "");
-    const data = parseKalliope(await vaultFetch(kalliopeUrl(query, 50), options));
+    // Verknüpfungen mit „and“ und „or“ wertet Kalliope hier nicht zuverlässig aus, eine Ansetzungsform je Abfrage schon.
+    const first = clean(person.firstName).split(" ")[0], forms = surnames(person).slice(0, 4).map((n) => '"' + [n, first].filter(Boolean).join(", ").replace(/"/g, "") + '"');
+    const parts = await Promise.all(forms.map(async (q) => parseKalliope(await vaultFetch(kalliopeUrl(q, 50), options)))), seen = new Set();
+    const data = { total: parts.reduce((n, p) => n + p.total, 0), letters: parts.flatMap((p) => p.letters).filter((l) => !seen.has(l.id) && seen.add(l.id)) };
     return { hits: kalliopeHits(data, person, this), total: data.total };
   }
 };
@@ -305,7 +307,7 @@ export function parseMuseum(data, person, source, host, now = new Date()) {
 const museum = {
   id: "museumdigital", name: "museum-digital", about: "Objekte aus Museen, Schwerpunkt Sachsen-Anhalt", link: (p) => "https://global.museum-digital.org/objects?s=" + encodeURIComponent(fullName(p)),
   async search(person, options) {
-    const hosts = ["st.museum-digital.de", "global.museum-digital.org"], parts = await Promise.all(hosts.map(async (h) => { const d = await vaultJson("https://" + h + "/json/objects?s=" + encodeURIComponent('"' + fullName(person) + '"'), options); return [Number(d?.[0]?.total) || 0, parseMuseum(d, person, this, h)]; })), seen = new Set();
+    const hosts = ["st.museum-digital.de", "global.museum-digital.org"], parts = await Promise.all(hosts.map(async (h) => { const d = await vaultJson("https://" + h + "/json/objects?s=" + encodeURIComponent('"' + pressPhrase(fullName(person)) + '"'), options).catch((error) => { if (/HTTP 404/.test(error.message)) return []; throw error; }); return [Number(d?.[0]?.total) || 0, parseMuseum(d, person, this, h)]; })), seen = new Set();
     const hits = parts.flatMap((p) => p[1]).filter((h) => { const k = h.title + h.archive.reference; return !seen.has(k) && seen.add(k); }); return { total: Math.max(hits.length, parts[1][0]), hits };
   }
 };
