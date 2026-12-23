@@ -106,7 +106,11 @@ export const stocks = [
   { id: "no", name: "Norwegen", about: "Zeitungen der Nationalbibliothek, auch die Deutsche Zeitung in Norwegen", kind: "newspaper", unit: "Ausgaben",
     search: async (q, { from, to, start = 0, rows = 20, signal } = {}) => parseNorwegianPapers(await vaultJson("https://api.nb.no/catalog/v1/items?" + new URLSearchParams([["q", andQuery(q)], ["searchType", "FULL_TEXT_SEARCH"], ["size", String(rows)], ["page", String(Math.floor(start / rows))], ["filter", "mediatype:aviser"], ...(from || to ? [["filter", "date:[" + (from || 1700) + "0101 TO " + (to || 2100) + "1231]"]] : [])]), { signal })) },
   { id: "ia", name: "Internet Archive", about: "Volltext von Millionen gescannter Bücher und Zeitschriften aus aller Welt", kind: "book", unit: "Titel",
-    search: async (q, { from, to, start = 0, rows = 20, signal } = {}) => parseArchiveText(await vaultJson("https://archive.org/services/search/beta/page_production/?" + new URLSearchParams({ service_backend: "fts", user_query: andQuery(q), hits_per_page: String(rows), page: String(Math.floor(start / rows) + 1), ...(from || to ? { filter_map: JSON.stringify({ year: { [from || 1000]: "gte", [to || 2100]: "lte" } }) } : {}) }), { signal })) },
+    // Zehn je Seite und keine Facetten: Mehr bringt den dortigen Volltextindex regelmäßig zum Abbruch.
+    search: async (q, { from, to, start = 0, signal } = {}) => {
+      try { return parseArchiveText(await vaultJson("https://archive.org/services/search/beta/page_production/?" + new URLSearchParams({ service_backend: "fts", user_query: andQuery(q), hits_per_page: "10", page: String(Math.floor(start / 10) + 1), aggregations: "false", ...(from || to ? { filter_map: JSON.stringify({ year: { [from || 1000]: "gte", [to || 2100]: "lte" } }) } : {}) }), { signal })); }
+      catch (error) { if (/HTTP 400|HTTP 50|rechtzeitig/.test(error.message)) throw new Error("Die Volltextsuche des Internet Archive ist gerade überlastet. Genauere Wörter helfen, sonst in einigen Minuten noch einmal suchen."); throw error; }
+    } },
   ddc("gei_digital", "Schulbücher", "GEI-Digital, deutsche Schulbücher von 1648 bis 1921", "book"),
   ddc("boersenblatt", "Börsenblatt", "Börsenblatt für den deutschen Buchhandel, 1834 bis 1945", "newspaper"),
   ddc("gartenlaube", "Gartenlaube", "Die Gartenlaube, 1853 bis 1899", "book"),
