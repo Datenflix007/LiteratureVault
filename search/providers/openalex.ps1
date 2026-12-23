@@ -19,10 +19,16 @@ function Invoke-OpenAlexResearchProvider {
     $uri = "https://api.openalex.org/works?search=$([uri]::EscapeDataString($query))&per-page=$count&page=$page"
     # OpenAlex abstracts may contain case-distinct dictionary keys (for example
     # “The” and “the”); PowerShell's ConvertFrom-Json rejects those keys.
-    Add-Type -AssemblyName System.Web.Extensions -ErrorAction Stop
-    $serializer = [System.Web.Script.Serialization.JavaScriptSerializer]::new()
-    $serializer.MaxJsonLength = [int]::MaxValue
-    $payload = $serializer.DeserializeObject((Invoke-ResearchHttpGet $uri))
+    $json = Invoke-ResearchHttpGet $uri
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        # PowerShell 7 (macOS/Linux): System.Web.Extensions gibt es dort nicht
+        $payload = $json | ConvertFrom-Json -AsHashtable
+    } else {
+        Add-Type -AssemblyName System.Web.Extensions -ErrorAction Stop
+        $serializer = [System.Web.Script.Serialization.JavaScriptSerializer]::new()
+        $serializer.MaxJsonLength = [int]::MaxValue
+        $payload = $serializer.DeserializeObject($json)
+    }
     $total = 0; [void][int]::TryParse("$($payload.meta.count)", [ref]$total)
     $results = @()
     foreach ($item in @($payload.results)) {

@@ -1,6 +1,6 @@
 # LiteratureVault
 
-![Übersicht mit zwei Beispielprojekten](docs/screenshots/uebersicht.png)
+![Übersicht mit drei Beispielprojekten](docs/screenshots/uebersicht.png)
 
 LiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
 WebDAV-Speicher. Literatur, Quellen, Aufgaben und Projektordner bleiben dabei
@@ -154,6 +154,8 @@ nicht gecrawlt: Sein XML Gateway setzt eine institutionelle
 Metasearch-Vereinbarung voraus. BASE, DDB und Europeana benötigen registrierte
 API-Zugänge; diese Quellen bleiben ohne lokale Konfiguration deaktiviert.
 
+![Projektsuche mit Relevanzwert und Einordnung](docs/screenshots/recherche-projekt.png)
+
 ### Quellen, Literatur und „Unklar“ einordnen
 
 Jedes Projekt hat im **Projektbrief** ein eigenes Grenzjahr (standardmäßig
@@ -263,6 +265,8 @@ als Nachweis verfügbar.
   hinzu. Die UI aktualisiert ihr Quellenregal ungefähr alle 30 Sekunden.
 - Mit **Zotero-Abgleich anfordern** markieren Sie einen sofortigen Abgleich;
   das Plugin erledigt ihn beim nächsten Durchlauf.
+
+![Aufgabenbrett eines Beispielprojekts](docs/screenshots/aufgaben.png)
 
 ## Wo liegen meine Daten?
 

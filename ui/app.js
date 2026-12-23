@@ -756,7 +756,7 @@ function renderProjectGraph() {
     ? state.projectGraphSelectedEvent
     : (allEvents[allEvents.length - 1] || {}).event_id;
   const selected = eventById.get(selectedId);
-  const xFor = (value) => labelWidth + 18 + ((timelineStamp(value) - earliest) / range) * (graphWidth - labelWidth - 52);
+  const xFor = (value) => labelWidth + 72 + ((timelineStamp(value) - earliest) / range) * (graphWidth - labelWidth - 168);
   const lines = projects.map((project, row) => {
     const y = 31 + row * rowHeight;
     return '<line class="project-graph-line" style="--graph-color:' + esc(project.color) + '" x1="' + labelWidth + '" y1="' + y + '" x2="' + (graphWidth - 24) + '" y2="' + y + '" />';
