@@ -50,7 +50,7 @@ function Invoke-DnbResearchProvider {
         $keywords = @(Get-DnbMarcValues $record '650' @('a', 'x', 'y')) + @(Get-DnbMarcValues $record '653' @('a'))
         $publisher = @(Get-DnbMarcValues $record '264' @('b'))[0]
         $sourceUrl = $(if ($id) { "https://portal.dnb.de/opac.htm?method=showFullRecord&currentResultId=$id%26any&currentPosition=1" } else { "https://portal.dnb.de/" })
-        $results += New-NormalizedResearchResult -Provider 'dnb' -ProviderRecordId "$id" -Title $title -Authors $authors -PublicationYear "$year" -PublicationType 'bibliografischer Nachweis' -Keywords $keywords -Isbn $isbn -Issn $issn -SourceUrl $sourceUrl -Publisher "$publisher"
+        $results += New-NormalizedResearchResult -Provider 'dnb' -ProviderRecordId "$id" -Title $title -Authors $authors -PublicationYear "$year" -PublicationType 'bibliografischer Nachweis' -Keywords $keywords -Isbn $isbn -Issn $issn -SourceUrl $sourceUrl -Publisher "$publisher" -Place "$(@((Get-DnbMarcValues $record '264' @('a')) + (Get-DnbMarcValues $record '260' @('a')))[0])" -PublicationTitle "$(@(Get-DnbMarcValues $record '773' @('t'))[0])"
     }
     return [PSCustomObject]@{ results = @($results); total = $total }
 }

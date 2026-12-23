@@ -30,7 +30,7 @@ function Import-EnvFile {
 
 function Save-EnvFile {
     param([hashtable]$Values)
-    $orderedKeys = @("GITHUB_USERNAME", "GITHUB_EMAIL", "GITHUB_TOKEN", "WEBDAV_URL", "WEBDAV_USERNAME", "WEBDAV_PASSWORD", "STORAGE_PROVIDER", "ZOTERO_STORAGE_PATH", "STORAGE_SHARE_URL", "SYNC_INTERVAL_SECONDS", "DDB_API_KEY", "EUROPEANA_API_KEY", "JSTOR_SRU_URL", "BASE_OAI_ENABLED")
+    $orderedKeys = @("GITHUB_USERNAME", "GITHUB_EMAIL", "GITHUB_TOKEN", "WEBDAV_URL", "WEBDAV_USERNAME", "WEBDAV_PASSWORD", "STORAGE_PROVIDER", "ZOTERO_STORAGE_PATH", "STORAGE_SHARE_URL", "SYNC_INTERVAL_SECONDS", "DDB_API_KEY", "EUROPEANA_API_KEY", "JSTOR_SRU_URL", "BASE_OAI_ENABLED", "NARA_API_KEY", "OPENALEX_API_KEY", "CROSSREF_MAILTO")
     $lines = @("# GitHub Configuration")
     foreach ($key in @("GITHUB_USERNAME", "GITHUB_EMAIL", "GITHUB_TOKEN")) {
         $lines += "$key=$($Values[$key])"
@@ -47,7 +47,7 @@ function Save-EnvFile {
     }
     $lines += ""
     $lines += "# Optional research-provider credentials (kept local; never committed)"
-    foreach ($key in @("DDB_API_KEY", "EUROPEANA_API_KEY", "JSTOR_SRU_URL", "BASE_OAI_ENABLED")) {
+    foreach ($key in @("DDB_API_KEY", "EUROPEANA_API_KEY", "JSTOR_SRU_URL", "BASE_OAI_ENABLED", "NARA_API_KEY", "OPENALEX_API_KEY", "CROSSREF_MAILTO")) {
         $lines += "$key=$($Values[$key])"
     }
     foreach ($key in $Values.Keys) {
@@ -277,6 +277,7 @@ function Test-BodyProperty {
 }
 
 . (Join-Path $ScriptDir "search\search-service.ps1")
+. (Join-Path $ScriptDir "server\vault-extensions.ps1")
 
 function Get-NormalizedReferenceKeys {
     param($Values)
@@ -807,6 +808,7 @@ function Remove-ProjectPermanently {
     }
     $store.projects = @($store.projects | Where-Object { $_.id -ne $ProjectId })
     Save-ProjectStore $store
+    Remove-VaultDocuments $ProjectId
     return @{ id = $ProjectId; projectDataDeleted = $true; projectFilesDeleted = $DeleteProjectFiles; preservedProjectFolder = if ($DeleteProjectFiles) { "" } else { $projectFolder }; zoteroItemsKept = $true }
 }
 
@@ -909,11 +911,17 @@ function ConvertTo-ProjectReference {
 }
 
 function Get-ZoteroPluginStatus {
-    $profileRoot = Join-Path $env:APPDATA "Zotero\Zotero\Profiles"
-    if (-not (Test-Path -LiteralPath $profileRoot)) {
+    # Windows, macOS, Linux (Paket, Flatpak, Snap)
+    $candidates = @()
+    if ($env:APPDATA) { $candidates += Join-Path $env:APPDATA "Zotero\Zotero\Profiles" }
+    if ($HOME) {
+        foreach ($relative in @("Library/Application Support/Zotero/Profiles", ".zotero/zotero", ".var/app/org.zotero.Zotero/.zotero/zotero", "snap/zotero-snap/common/.zotero/zotero")) { $candidates += Join-Path $HOME $relative }
+    }
+    $profileRoots = @($candidates | Where-Object { Test-Path -LiteralPath $_ })
+    if (-not $profileRoots.Count) {
         return @{ installed = $false; active = $false; version = ""; message = "Kein Zotero-Profil gefunden." }
     }
-    $extensionFiles = @(Get-ChildItem -LiteralPath $profileRoot -Filter "extensions.json" -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+    $extensionFiles = @(Get-ChildItem -LiteralPath $profileRoots -Force -Filter "extensions.json" -File -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
     foreach ($extensionFile in $extensionFiles) {
         try {
             $registry = Get-Content -LiteralPath $extensionFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -1082,13 +1090,13 @@ function Queue-ResearchResultForZotero {
     if (-not $project) { throw "Projekt wurde nicht gefunden." }
     Ensure-ProjectModel $project[0]
     $doi = "$(Get-BodyValue $result 'doi')".Trim() -replace '^https?://(dx\.)?doi\.org/', ''
-    $fingerprint = if ($doi) { "doi:$($doi.ToLowerInvariant())" } else { "title:$($title.ToLowerInvariant())|year:$(Get-BodyValue $result 'publicationYear')" }
+    $fingerprint = if ($doi) { "doi:$($doi.ToLowerInvariant())" } else { "title:$($title.ToLowerInvariant())|year:$(Get-BodyValue $result 'publicationYear')$(if ("$(Get-BodyValue $result 'archiveLocation')".Trim()) { "|signatur:$("$(Get-BodyValue $result 'archiveLocation')".Trim().ToLowerInvariant())" })" }
     $existing = @($project[0].zoteroImportQueue | Where-Object { $_.fingerprint -eq $fingerprint -and $_.status -in @('pending', 'completed') } | Select-Object -First 1)
     if ($existing -and "$($existing[0].status)" -eq 'completed') { return $existing[0] }
     $metadata = [PSCustomObject]@{
         resultId = "$(Get-BodyValue $result 'resultId')".Trim(); title = $title; authors = @(Get-BodyValue $result 'authors' @()); publicationYear = "$(Get-BodyValue $result 'publicationYear')".Trim(); sourceYear = "$(Get-BodyValue $result 'sourceYear')".Trim(); sourceDate = "$(Get-BodyValue $result 'sourceDate')".Trim(); publicationType = "$(Get-BodyValue $result 'publicationType')".Trim(); itemType = "$(Get-BodyValue $result 'itemType')".Trim(); publicationTitle = "$(Get-BodyValue $result 'publicationTitle')".Trim(); volume = "$(Get-BodyValue $result 'volume')".Trim(); issue = "$(Get-BodyValue $result 'issue')".Trim(); pages = "$(Get-BodyValue $result 'pages')".Trim()
         abstract = "$(Get-BodyValue $result 'abstract')".Trim(); keywords = @(Get-BodyValue $result 'keywords' @()); language = "$(Get-BodyValue $result 'language')".Trim(); doi = $doi; isbn = @(Get-BodyValue $result 'isbn' @()); issn = @(Get-BodyValue $result 'issn' @())
-        sourceUrl = "$(Get-BodyValue $result 'sourceUrl')".Trim(); fulltextUrl = "$(Get-BodyValue $result 'fulltextUrl')".Trim(); publisher = "$(Get-BodyValue $result 'publisher')".Trim(); providers = @(Get-BodyValue $result 'providers' @()); classification = Get-BodyValue $result 'classification' $null
+        sourceUrl = "$(Get-BodyValue $result 'sourceUrl')".Trim(); fulltextUrl = "$(Get-BodyValue $result 'fulltextUrl')".Trim(); publisher = "$(Get-BodyValue $result 'publisher')".Trim(); place = "$(Get-BodyValue $result 'place')".Trim(); archive = "$(Get-BodyValue $result 'archive')".Trim(); archiveLocation = "$(Get-BodyValue $result 'archiveLocation')".Trim(); libraryCatalog = "$(Get-BodyValue $result 'libraryCatalog')".Trim(); accessDate = "$(Get-BodyValue $result 'accessDate')".Trim(); providers = @(Get-BodyValue $result 'providers' @()); classification = Get-BodyValue $result 'classification' $null
     }
     if ($existing) {
         $existing[0].kind = $kind; $existing[0].result = $metadata; $existing[0].message = 'Bereit für den direkten lokalen Zotero-Import.'; $existing[0].requestedAt = (Get-Date).ToString('o')
@@ -1149,6 +1157,9 @@ function Find-ExistingZoteroResearchItem {
         $key = "$(Get-BodyValue $item.data 'key')".Trim().ToUpperInvariant()
         if ($key -notmatch '^[A-Z0-9]{8}$') { continue }
         if ($normalizedDoi -and $itemDoi -ieq $normalizedDoi) { return $key }
+        # Archivalien heißen oft gleich („Personalakte“). Dann entscheidet die Signatur.
+        $signature = "$(Get-BodyValue $Result 'archiveLocation')".Trim()
+        if ($signature -and "$(Get-BodyValue $item.data 'archiveLocation')".Trim() -ine $signature) { continue }
         if (-not $normalizedDoi -and $title -and $itemTitle -ieq $title) { return $key }
     }
     return $null
@@ -1169,6 +1180,9 @@ function New-ZoteroResearchItemPayload {
         @{ zotero = 'pages'; value = "$(Get-BodyValue $Result 'pages')".Trim() }, @{ zotero = 'publisher'; value = "$(Get-BodyValue $Result 'publisher')".Trim() },
         @{ zotero = 'DOI'; value = "$(Get-BodyValue $Result 'doi')".Trim() }, @{ zotero = 'ISBN'; value = (@(Get-BodyValue $Result 'isbn' @()) -join '; ').Trim() },
         @{ zotero = 'ISSN'; value = (@(Get-BodyValue $Result 'issn' @()) -join '; ').Trim() }, @{ zotero = 'language'; value = "$(Get-BodyValue $Result 'language')".Trim() },
+        @{ zotero = 'place'; value = "$(Get-BodyValue $Result 'place')".Trim() }, @{ zotero = 'archive'; value = "$(Get-BodyValue $Result 'archive')".Trim() },
+        @{ zotero = 'archiveLocation'; value = "$(Get-BodyValue $Result 'archiveLocation')".Trim() }, @{ zotero = 'libraryCatalog'; value = "$(Get-BodyValue $Result 'libraryCatalog')".Trim() },
+        @{ zotero = 'accessDate'; value = "$(Get-BodyValue $Result 'accessDate')".Trim() },
         @{ zotero = 'abstractNote'; value = "$(Get-BodyValue $Result 'abstract')".Trim() }
     )) { if ($field.value) { $item[$field.zotero] = $field.value } }
     $url = "$(Get-BodyValue $Result 'sourceUrl')".Trim()
@@ -1464,8 +1478,9 @@ function Send-Bytes {
 
 function Read-JsonBody {
     param($Request)
-    $reader = New-Object IO.StreamReader($Request.InputStream, $Request.ContentEncoding)
-    $raw = $reader.ReadToEnd()
+    # JSON ist immer UTF-8. Ohne charset im Header nähme Windows PowerShell sonst
+    # die ANSI-Codepage an und zerstörte Umlaute.
+    $raw = Read-RawBody $Request
     if ([string]::IsNullOrWhiteSpace($raw)) { return @{} }
     return $raw | ConvertFrom-Json
 }
@@ -1686,6 +1701,7 @@ function Handle-Api {
     try {
         $method = $Context.Request.HttpMethod
         if ($method -eq "OPTIONS") { Send-Response $Context 204 "" "text/plain"; return }
+        if (Invoke-VaultExtension $Context $Path $method) { return }
         if ($Path -eq "/api/status") { Send-Json $Context (Get-Status); return }
         if ($Path -eq "/api/code-update" -and $method -eq "GET") { Send-Json $Context (Get-CodeUpdateStatus); return }
         if ($Path -eq "/api/log") { Send-Json $Context (Get-Log); return }
@@ -1714,6 +1730,9 @@ function Handle-Api {
                 syncIntervalSeconds = Get-StorageSyncIntervalSeconds $env
                 ddbApiKeySet = -not [string]::IsNullOrWhiteSpace($env["DDB_API_KEY"])
                 europeanaApiKeySet = -not [string]::IsNullOrWhiteSpace($env["EUROPEANA_API_KEY"])
+                naraApiKeySet = -not [string]::IsNullOrWhiteSpace($env["NARA_API_KEY"])
+                openAlexApiKeySet = -not [string]::IsNullOrWhiteSpace($env["OPENALEX_API_KEY"])
+                crossrefMailto = $env["CROSSREF_MAILTO"]
                 jstorSruUrl = $env["JSTOR_SRU_URL"]
                 baseOaiEnabled = "$($env["BASE_OAI_ENABLED"])".Trim().ToLowerInvariant() -in @('1', 'true', 'yes', 'ja')
             }
@@ -1727,6 +1746,11 @@ function Handle-Api {
             if (($body.PSObject.Properties.Name -contains "githubToken") -and -not [string]::IsNullOrWhiteSpace("$($body.githubToken)")) { $env["GITHUB_TOKEN"] = "$($body.githubToken)" }
             if (($body.PSObject.Properties.Name -contains "ddbApiKey") -and -not [string]::IsNullOrWhiteSpace("$($body.ddbApiKey)")) { $env["DDB_API_KEY"] = "$($body.ddbApiKey)" }
             if (($body.PSObject.Properties.Name -contains "europeanaApiKey") -and -not [string]::IsNullOrWhiteSpace("$($body.europeanaApiKey)")) { $env["EUROPEANA_API_KEY"] = "$($body.europeanaApiKey)" }
+            foreach ($secret in @(@{ field = "naraApiKey"; key = "NARA_API_KEY" }, @{ field = "openAlexApiKey"; key = "OPENALEX_API_KEY" })) {
+                $value = "$(Get-BodyValue $body $secret.field)".Trim()
+                if ($value) { $env[$secret.key] = $value }
+            }
+            if (Test-BodyProperty $body "crossrefMailto") { $env["CROSSREF_MAILTO"] = "$($body.crossrefMailto)".Trim() }
             if ($body.PSObject.Properties.Name -contains "jstorSruUrl") { $env["JSTOR_SRU_URL"] = "$($body.jstorSruUrl)".Trim() }
             if ($body.PSObject.Properties.Name -contains "baseOaiEnabled") { $env["BASE_OAI_ENABLED"] = if ([bool]$body.baseOaiEnabled) { 'true' } else { 'false' } }
             $env["WEBDAV_URL"] = "$($body.webdavUrl)"
@@ -2003,13 +2027,24 @@ function Handle-Api {
 function Serve-File {
     param($Context, [string]$Path)
     if ($Path -eq "/") { $Path = "/index.html" }
-    if ($Path -eq "/favicon.ico") { $Path = "/favicon.svg" }
+    if ($Path -eq "/favicon.ico") { $Path = "/assets/branding/favicon.ico" }
     $relative = $Path.TrimStart("/") -replace "/", [IO.Path]::DirectorySeparatorChar
-    $file = Join-Path $UiDir $relative
-    if (-not (Test-Path $file)) { Send-Response $Context 404 "Not found" "text/plain"; return }
-    $ext = [IO.Path]::GetExtension($file).ToLowerInvariant()
-    $type = switch ($ext) { ".html" { "text/html" } ".css" { "text/css" } ".js" { "application/javascript" } ".svg" { "image/svg+xml" } default { "text/plain" } }
-    Send-Response $Context 200 (Get-Content -Raw -Encoding UTF8 $file) $type
+    $root = [IO.Path]::GetFullPath($UiDir) + [IO.Path]::DirectorySeparatorChar
+    $file = [IO.Path]::GetFullPath((Join-Path $UiDir ([Uri]::UnescapeDataString($relative))))
+    if (-not $file.StartsWith($root, [StringComparison]::Ordinal) -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { Send-Response $Context 404 "Not found" "text/plain"; return }
+    $type = switch ([IO.Path]::GetExtension($file).ToLowerInvariant()) {
+        ".html" { "text/html; charset=utf-8" } ".css" { "text/css; charset=utf-8" } ".js" { "text/javascript; charset=utf-8" } ".json" { "application/json; charset=utf-8" }
+        ".svg" { "image/svg+xml" } ".png" { "image/png" } ".ico" { "image/x-icon" } ".woff2" { "font/woff2" } default { "text/plain; charset=utf-8" }
+    }
+    # Als Bytes ausliefern: Text-Lesen beschädigt Schriften und Bilder.
+    $bytes = [IO.File]::ReadAllBytes($file)
+    $Context.Response.StatusCode = 200
+    $Context.Response.ContentType = $type
+    $Context.Response.Headers.Add("Cache-Control", "no-cache")
+    Add-CorsHeaders $Context
+    $Context.Response.ContentLength64 = $bytes.Length
+    $Context.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+    $Context.Response.Close()
 }
 
 $script:listener = New-Object Net.HttpListener

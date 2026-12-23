@@ -4,198 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LiteratureVault</title>
-  <meta name="theme-color" content="#080d14" id="themeColor">
-  <link rel="icon" type="image/svg+xml" href="assets/branding/icon-dark.svg" id="siteFavicon">
+  <link rel="icon" type="image/svg+xml" href="assets/branding/icon-dark.svg" id="favicon">
   <link rel="alternate icon" href="assets/branding/favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="assets/branding/apple-touch-icon.png">
   <script>
-    document.documentElement.dataset.theme = localStorage.getItem("myliteraturevault.theme") === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = localStorage.getItem("myliteraturevault.theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
   </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <aside class="sidebar" aria-label="Hauptnavigation">
-    <div class="brand">
-      <div class="vault-wordmark-wrap">
-        <div class="vault-wordmark" aria-label="Literature Vault">
-          <img id="brandWordmark" src="assets/branding/wordmark-dark.svg" alt="LiteratureVault">
-        </div>
-        <p class="sr-only" id="viewEyebrow">FORSCHEN · ORDNEN · SCHREIBEN</p>
-        <p class="sr-only" id="viewTitle">Forschungsübersicht</p>
-        <p class="sr-only" id="statusLine">Lade Speicherstatus …</p>
-      </div>
-      <button id="sidebarToggle" class="icon-button" type="button" aria-label="Navigation einklappen" title="Navigation einklappen">←</button>
-    </div>
-    <nav>
-      <button class="nav active" type="button" data-view="overview"><span class="nav-icon">◈</span><span>Übersicht</span></button>
-      <button class="nav" type="button" data-view="research"><span class="nav-icon">⌕</span><span>Recherche</span></button>
-      <button class="nav" type="button" data-view="workspace"><span class="nav-icon">▤</span><span>Projekt-Workspace</span></button>
-      <button class="nav" type="button" data-view="archive"><span class="nav-icon">□</span><span>Archiv</span></button>
-      <button class="nav" type="button" data-view="trash"><span class="nav-icon">⌫</span><span>Papierkorb</span></button>
-    </nav>
-    <section class="sidebar-projects" aria-labelledby="sidebarProjectsHeading">
-      <div class="side-label" id="sidebarProjectsHeading">PROJEKTE</div>
-      <div id="sidebarProjects"></div>
-    </section>
-    <div class="sidebar-footer">
-      <button id="themeToggle" class="theme-switch" type="button" role="switch" aria-checked="false" title="Zum hellen Design wechseln"><span class="theme-switch-track" aria-hidden="true"><span></span></span><span id="themeToggleLabel">Helles Design</span></button>
-      <button id="storageSyncBtn" type="button">Speicher synchronisieren</button>
-      <button id="settingsBtn" type="button">Speicher &amp; Dienste</button>
-      <button id="stopServerBtn" type="button" class="btn-danger">Server stoppen</button>
-    </div>
-  </aside>
-  <div class="resize-handle" id="resizeHandle" aria-hidden="true"></div>
-
+  <a class="skip" href="#sheet">Zum Inhalt</a>
+  <header class="top">
+    <a class="brand" href="#/start" aria-label="LiteratureVault, alle Projekte"><img id="wordmark" src="assets/branding/wordmark-dark.svg" alt="LiteratureVault" width="165" height="30"></a>
+    <button type="button" id="switch" aria-haspopup="menu"><span id="switch-name">Alle Projekte</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button type="button" id="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm4.7 11.2L20 20"/></svg><span>Suchen oder springen</span><kbd>Strg K</kbd></button>
+    <button type="button" id="connection"></button>
+    <button type="button" id="settings" class="icon-btn" aria-label="Einstellungen" title="Einstellungen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5"/></svg></button>
+  </header>
   <main>
-    <header class="topbar topbar-status">
-      <div class="badges" aria-live="polite">
-        <span id="zoteroBadge">Zotero wird geprüft</span>
-        <span id="storageBadge">Speicher</span>
-        <span id="syncBadge">Code</span>
-      </div>
-    </header>
-
-    <section id="overviewView" class="view active">
-      <div class="section-heading">
-        <div><p class="eyebrow">PROJEKTE</p><h2>Aktive Forschungsprojekte</h2><p>Projektdaten bleiben im lokalen, synchronisierten Arbeitsordner. Zotero-Titel werden nur verknüpft.</p></div>
-        <button id="newProjectBtn" type="button" class="primary-btn">Neues Projekt</button>
-      </div>
-      <div id="projectsList" class="project-grid"></div>
-      <section class="project-graph panel-card" aria-labelledby="projectGraphTitle">
-        <header>
-          <div>
-            <p class="eyebrow">PROJEKTZEITLINIE</p>
-            <h2 id="projectGraphTitle">Projekt-Graph</h2>
-            <p class="hint">Jedes Projekt hat eine eigene Farbe und Zeitlinie. Ereignisse werden nur lokal gespeichert.</p>
-          </div>
-          <button id="refreshProjectGraph" type="button" class="secondary-btn compact">Aktualisieren</button>
-        </header>
-        <div id="repositoryGraph" class="repository-graph-body" aria-live="polite"><p class="repository-graph-loading">Repository-Graph wird geladen …</p></div>
-      </section>
-    </section>
-
-    <section id="researchView" class="view">
-      <section class="research-panel panel-card" id="globalResearchPanel">
-        <header><div><p class="eyebrow">WISSENSCHAFTLICHE METASUCHE</p><h2>Literatur und Quellen recherchieren</h2><p class="hint">Echte Metadaten aus aktivierten Quellen; institutionell gebundene Portale bleiben klar gekennzeichnet.</p></div></header>
-        <form data-research-form="global" class="research-form"><div class="research-query-row"><input name="query" required placeholder="Wissenschaftliche Literatur und Quellen durchsuchen …"><label class="result-limit">Treffer<select name="limit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></label><button class="primary-btn" type="submit">Suchen</button></div><div class="research-provider-list" data-research-providers="global"></div><details><summary>Erweiterte Suche und Filter</summary><div class="form-three"><label>Titel<input name="title"></label><label>Autor:in<input name="author"></label><label>Schlagwörter<input name="keywords"></label><label>DOI<input name="doi"></label><label>ISBN / ISSN<input name="isbn"></label><label>Sprache<input name="language" placeholder="de, en …"></label><label>Von Jahr<input name="fromYear" type="number" min="1000" max="2999"></label><label>Bis Jahr<input name="toYear" type="number" min="1000" max="2999"></label><label>Sortierung<select name="sort"><option value="relevance">Relevanz</option><option value="year-desc">Jahr absteigend</option><option value="year-asc">Jahr aufsteigend</option><option value="title">Titel</option><option value="author">Autor:in</option></select></label></div></details></form>
-        <div class="research-status" data-research-status="global">Noch keine Suche ausgeführt.</div><div class="research-results" data-research-results="global"></div>
-      </section>
-      <div id="savedResearchPanel"></div>
-    </section>
-
-    <section id="trashView" class="view">
-      <div class="section-heading"><div><p class="eyebrow">PAPIERKORB</p><h2>Gelöschte Projekte</h2><p>Wiederherstellen ist jederzeit möglich. Zotero-Einträge und Dateien bleiben beim Verschieben in den Papierkorb unverändert.</p></div></div>
-      <div id="trashList" class="project-grid"></div>
-    </section>
-
-    <section id="archiveView" class="view">
-      <div class="section-heading"><div><p class="eyebrow">ARCHIV</p><h2>Abgeschlossene Projekte</h2><p>Archivierte Projekte bleiben vollständig erhalten und können jederzeit wieder aktiviert werden.</p></div></div>
-      <div id="archiveList" class="project-grid"></div>
-    </section>
-
-    <section id="workspaceView" class="view">
-      <div id="workspaceContent" hidden>
-        <div class="workspace-toolbar">
-          <button type="button" class="back-btn" data-view="overview">← Alle Projekte</button>
-          <div class="workspace-toolbar-actions">
-            <button id="syncZoteroBtn" type="button" class="secondary-btn">Zotero-Abgleich anfordern</button>
-            <button id="editProjectBtn" type="button" class="secondary-btn">Projektbrief bearbeiten</button>
-            <button id="newTaskBtn" type="button" class="primary-btn">+ Aufgabe</button>
-          </div>
-        </div>
-        <div id="projectWorkspace"></div>
-      </div>
-    </section>
-
-    <section id="activityView" class="view">
-      <div class="panel"><div class="panel-head"><div><p class="eyebrow">NACHVOLLZIEHBARKEIT</p><h2>Code &amp; Speicher-Aktivität</h2></div><button id="refreshActivity" type="button" class="secondary-btn">Aktualisieren</button></div><div id="commitGraph" class="commit-graph"></div></div>
-    </section>
-    <section id="pullsView" class="view">
-      <div class="panel"><div class="panel-head"><div><p class="eyebrow">CODE-KOLLABORATION</p><h2>Pull Requests</h2></div><button id="refreshPulls" type="button" class="secondary-btn">Aktualisieren</button></div><div id="pullsList" class="cards"></div></div>
-    </section>
-  </main>
-
-  <dialog id="newProjectDialog">
-    <form id="newProjectForm" class="dialog-body">
-      <div><p class="eyebrow">NEUER PROJEKTRAUM</p><h2>Forschungsprojekt anlegen</h2><p class="hint">Im Cloud-Ordner entstehen automatisch <code>Literatur</code> und <code>Quellen</code>. In Zotero wird beim Abgleich direkt unter <code>Meine Bibliothek</code> die passende Sammlung angelegt.</p></div>
-      <label>Projektname <span class="required">*</span><input id="newProjectName" required placeholder="z. B. Mittelalterliche Stadträume"></label>
-      <div class="form-two"><label>Projekttyp<select id="newProjectType"><option value="term_paper">Hausarbeit</option><option value="seminar_paper">Seminararbeit</option><option value="paper">Paper</option><option value="research_project">Forschungsprojekt</option><option value="dissertation">Dissertation</option><option value="other">Sonstiges</option></select></label><label>Fachgebiet<input id="newProjectSubject" placeholder="z. B. Geschichtswissenschaft"></label></div>
-      <label>Forschungsfrage<textarea id="newProjectQuestion" rows="3" placeholder="Welche Frage soll diese Arbeit beantworten?"></textarea></label>
-      <div class="form-two"><label>Arbeitsphase<select id="newProjectStatus"><option value="planning">Konzept</option><option value="research">Recherche</option><option value="writing">Schreiben</option><option value="review">Überarbeitung</option><option value="done">Abgeschlossen</option></select></label><label>Termin<input id="newProjectDeadline" type="date"></label></div>
-      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="newProjectDialog">Abbrechen</button><button type="submit" class="primary-btn">Projekt erstellen</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="projectDialog">
-    <form id="projectForm" class="dialog-body">
-      <div><p class="eyebrow">PROJEKTBRIEF</p><h2 id="projectDialogTitle">Projekt bearbeiten</h2><p class="hint">Diese Informationen bleiben im externen Projektordner und werden nicht nach GitHub übertragen.</p></div>
-      <label>Projektname <span class="required">*</span><input id="projectName" required></label>
-      <label>Beschreibung<textarea id="projectDescription" rows="3" placeholder="Worum geht es in diesem Projekt?"></textarea></label>
-      <div class="form-three"><label>Projekttyp<select id="projectType"><option value="term_paper">Hausarbeit</option><option value="seminar_paper">Seminararbeit</option><option value="paper">Paper</option><option value="research_project">Forschungsprojekt</option><option value="dissertation">Dissertation</option><option value="other">Sonstiges</option></select></label><label>Fachgebiet<input id="projectSubject"></label><label>Priorität<select id="projectPriority"><option value="low">Niedrig</option><option value="normal">Normal</option><option value="high">Hoch</option></select></label></div>
-      <label>Schlagwörter <span class="hint">(mit Komma trennen)</span><input id="projectTags" placeholder="z. B. Mittelalter, Stadtgeschichte"></label>
-      <div class="classification-setting"><label>Grenzjahr für historische Quellen<input id="projectClassificationCutoffYear" type="number" min="1000" max="2999" value="1945"></label><p class="hint">Bis einschließlich dieses Jahres ist eine Quelle historisch. Das Publikationsjahr bleibt nur eine Heuristik; ein separat bekanntes Entstehungsjahr hat Vorrang.</p></div>
-      <label>Forschungsfrage<textarea id="projectQuestion" rows="3" placeholder="Welche Frage leitest du mit diesem Projekt?"></textarea></label>
-      <label>Arbeitsthese / Ziel<textarea id="projectGoal" rows="3" placeholder="Welche These oder welches Ergebnis möchtest du entwickeln?"></textarea></label>
-      <label>Arbeitshypothese<textarea id="projectHypothesis" rows="3" placeholder="Welche Annahme möchtest du prüfen?"></textarea></label>
-      <div class="form-two"><label>Arbeitsphase<select id="projectStatus"><option value="planning">Konzept</option><option value="research">Recherche</option><option value="writing">Schreiben</option><option value="review">Überarbeitung</option><option value="done">Abgeschlossen</option></select></label><label>Termin<input id="projectDeadline" type="date"></label></div>
-      <label>Gliederung / nächster Argumentationsbogen<textarea id="projectOutline" rows="5" placeholder="1. Einleitung&#10;2. Forschungsstand&#10;3. Analyse …"></textarea></label>
-      <label>Private Arbeitsnotizen<textarea id="projectNotes" rows="5" placeholder="Hypothesen, Gesprächsnotizen, offene Gedanken …"></textarea></label>
-      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="projectDialog">Abbrechen</button><button type="submit" class="primary-btn">Projektbrief speichern</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="projectActionsDialog"><div class="dialog-body"><div><p class="eyebrow">PROJEKT</p><h2 id="projectActionsTitle">Projekt</h2><p class="hint">Aktionen betreffen nur dieses Projekt. Verknüpfte Zotero-Einträge bleiben immer erhalten.</p></div><div class="action-list"><button type="button" id="actionOpenProject">Öffnen</button><button type="button" id="actionEditProject">Bearbeiten</button><button type="button" id="actionDuplicateProject">Duplizieren</button><button type="button" id="actionArchiveProject">Archivieren</button><button type="button" class="danger-action" id="actionTrashProject">In Papierkorb verschieben</button></div><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="projectActionsDialog">Schließen</button></div></div></dialog>
-
-  <dialog id="deleteProjectDialog"><form id="deleteProjectForm" class="dialog-body"><div><p class="eyebrow">PAPIERKORB</p><h2 id="deleteProjectTitle">Projekt löschen</h2><p id="deleteProjectHint" class="hint"></p></div><label class="label-inline"><input id="deleteProjectFiles" type="checkbox"> Beim endgültigen Löschen auch den verwalteten Projektordner entfernen</label><p class="hint">Zotero-Einträge, Anhänge und Zotero-Datenbanken werden nie gelöscht.</p><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="deleteProjectDialog">Abbrechen</button><button type="submit" class="danger-action">Bestätigen</button></div></form></dialog>
-
-  <dialog id="taskDialog">
-    <form id="taskForm" class="dialog-body">
-      <input id="taskProjectId" type="hidden"><input id="taskId" type="hidden">
-      <div><p class="eyebrow">FORSCHUNGSAUFGABE</p><h2 id="taskDialogTitle">Neue Aufgabe</h2><p class="hint">Ausführliche Beschreibungen bleiben lokal. GitHub-Issues werden nur durch die separate Schaltfläche veröffentlicht.</p></div>
-      <label>Titel <span class="required">*</span><input id="taskTitle" required placeholder="z. B. Forschungsstand zu Urbanität auswerten"></label>
-      <label>Beschreibung / Arbeitsauftrag<textarea id="taskBody" rows="6" placeholder="Kontext, Methode, erwartetes Ergebnis, Fragen …"></textarea></label>
-      <div class="form-three"><label>Status<select id="taskStatus"><option value="open">Offen</option><option value="in_progress">In Arbeit</option><option value="blocked">Blockiert</option><option value="done">Erledigt</option></select></label><label>Priorität<select id="taskPriority"><option value="high">Hoch</option><option value="normal" selected>Normal</option><option value="low">Niedrig</option></select></label><label>Termin<input id="taskDueDate" type="date"></label></div>
-      <fieldset class="reference-picker"><legend>Verknüpfte Literatur</legend><p class="hint">Wähle bereits zum Projekt hinzugefügte Zotero-Einträge aus.</p><div id="taskReferenceList" class="checkbox-list"></div></fieldset>
-      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="taskDialog">Abbrechen</button><button type="submit" class="primary-btn">Aufgabe speichern</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="taskIssueDialog">
-    <div class="dialog-body issue-detail">
-      <div class="issue-detail-head"><div><p class="eyebrow">LOKALES ISSUE</p><h2 id="issueDetailTitle">Aufgabe</h2><p id="issueDetailMeta" class="hint"></p></div><button type="button" class="icon-button" title="Schließen" data-close="taskIssueDialog">×</button></div>
-      <div id="issueDetailBody" class="issue-description"></div>
-      <section class="issue-checklist"><header><h3>Checkliste</h3><span id="issueChecklistProgress" class="hint"></span></header><div id="issueChecklistItems"></div><form id="issueChecklistForm" class="issue-inline-form"><input id="issueChecklistTitle" required placeholder="Nächsten Schritt hinzufügen"><button class="secondary-btn" type="submit">Hinzufügen</button></form></section>
-      <section class="issue-timeline"><h3>Verlauf</h3><div id="issueTimeline"></div></section>
-      <form id="taskCommentForm" class="issue-comment-form"><label>Kommentar<textarea id="taskCommentMessage" rows="3" required placeholder="Beobachtung, Entscheidung oder Rückfrage …"></textarea></label><div class="dialog-actions"><button class="primary-btn" type="submit">Kommentar speichern</button></div></form>
+    <div id="title"></div>
+    <nav id="tabs" aria-label="Bereiche"></nav>
+    <div class="stage">
+      <div id="sheet" tabindex="-1"><p class="working" role="status"><span></span>LiteratureVault wird geladen</p></div>
+      <aside id="rail" aria-label="Handapparat" hidden></aside>
     </div>
-  </dialog>
-
-  <dialog id="sourceDialog">
-    <form id="sourceForm" class="dialog-body">
-      <input id="sourceProjectId" type="hidden"><input id="sourceZoteroKey" type="hidden">
-      <div><p class="eyebrow">ZOTERO VERKNÜPFEN</p><h2>Literatur oder Quelle hinzufügen</h2><p class="hint">Die Suche liest nur Metadaten aus deinem lokalen Zotero. PDF-Dateien und Anhangspfade bleiben unangetastet.</p></div>
-      <label>Zotero durchsuchen<input id="zoteroSearch" autocomplete="off" placeholder="Mindestens zwei Zeichen eingeben …"></label>
-      <div id="zoteroSearchStatus" class="search-status">Beginne mit einem Titel, Autor oder Stichwort.</div>
-      <div id="zoteroResults" class="zotero-results" aria-live="polite"></div>
-      <div id="sourceSelection" class="source-selection" hidden></div>
-      <div class="form-two"><label>Bereich<select id="sourceKind"><option value="literature">Literatur</option><option value="source">Quellen</option></select></label><label>Eigene Notiz zur Quelle<input id="sourceNote" placeholder="Warum ist sie relevant?"></label></div>
-      <div class="dialog-actions"><button type="button" class="secondary-btn" data-close="sourceDialog">Abbrechen</button><button id="sourceSaveBtn" type="submit" class="primary-btn" disabled>Mit Projekt verknüpfen</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="researchDetailDialog"><div class="dialog-body research-detail"><div class="issue-detail-head"><div><p class="eyebrow">RECHERCHETREFFER</p><h2 id="researchDetailTitle">Literaturnachweis</h2></div><button type="button" class="icon-button" title="Schließen" data-close="researchDetailDialog">×</button></div><div id="researchDetailBody"></div><div id="researchDetailActions" class="dialog-actions"></div></div></dialog>
-
-  <dialog id="zoteroImportDialog"><form id="zoteroImportForm" class="dialog-body"><div><p class="eyebrow">DIREKT NACH ZOTERO</p><h2>Metadaten vor dem Import prüfen</h2><p class="hint">Die Felder stammen aus dem Recherchetreffer und können vor dem Anlegen bearbeitet werden. Der Eintrag wird direkt in die aktuell in Zotero ausgewählte Sammlung geschrieben und anschließend dem Projekt zugeordnet.</p></div><p id="zoteroImportProject" class="state"></p><div class="form-two"><label>Bereich<select id="zoteroImportKind"><option value="literature">Literatur</option><option value="source">Quelle</option></select></label><label>Dokumenttyp<select id="zoteroImportItemType"><option value="journalArticle">Zeitschriftenartikel</option><option value="book">Buch</option><option value="bookSection">Buchkapitel</option><option value="thesis">Abschlussarbeit / Dissertation</option><option value="report">Bericht</option><option value="webpage">Webseite</option><option value="document">Dokument</option></select></label></div><label>Titel <span class="required">*</span><input id="zoteroImportTitle" required></label><label>Autor:innen <span class="hint">(mit Semikolon trennen)</span><input id="zoteroImportAuthors" placeholder="Nachname, Vorname; Nachname, Vorname"></label><div class="form-three"><label>Datum / Jahr<input id="zoteroImportDate" placeholder="z. B. 2026"></label><label>Verlag / Zeitschrift<input id="zoteroImportPublisher"></label><label>Sprache<input id="zoteroImportLanguage" placeholder="de, en …"></label></div><div class="form-three"><label>DOI<input id="zoteroImportDoi"></label><label>ISBN <span class="hint">(Komma)</span><input id="zoteroImportIsbn"></label><label>ISSN <span class="hint">(Komma)</span><input id="zoteroImportIssn"></label></div><div class="form-three"><label>Band<input id="zoteroImportVolume"></label><label>Heft<input id="zoteroImportIssue"></label><label>Seiten<input id="zoteroImportPages"></label></div><label>Original-URL<input id="zoteroImportSourceUrl" type="url"></label><label>Volltext-URL<input id="zoteroImportFulltextUrl" type="url"></label><label>Schlagwörter <span class="hint">(mit Komma trennen)</span><input id="zoteroImportKeywords"></label><label>Abstract<textarea id="zoteroImportAbstract" rows="5"></textarea></label><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="zoteroImportDialog">Abbrechen</button><button type="submit" class="primary-btn">Jetzt in Zotero anlegen</button></div></form></dialog>
-
-  <dialog id="commitDialog"><form id="commitForm" class="dialog-body"><div><p class="eyebrow">NUR QUELLCODE</p><h2>Code committen</h2><p class="hint">Zotero-Dateien, Cloud-Projekte und Forschungsnotizen werden nicht aufgenommen.</p></div><label>Commit-Nachricht<textarea id="commitMessage" rows="3"></textarea></label><label class="label-inline"><input type="checkbox" id="commitPush" checked> Auch zu GitHub pushen</label><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="commitDialog">Abbrechen</button><button type="submit" class="primary-btn">Committen</button></div></form></dialog>
-
-  <dialog id="settingsDialog"><form id="settingsForm" class="dialog-body"><div><p class="eyebrow">EXTERNER SPEICHER</p><h2>Speicher &amp; Dienste</h2><p class="hint">Wähle einen lokalen Ordner, den OneDrive, Nextcloud oder Dropbox synchronisiert. Ein Freigabelink allein ist kein beschreibbares Laufwerk.</p></div><label>Anbieter<select id="storageProvider"><option value="onedrive">OneDrive</option><option value="nextcloud">Nextcloud</option><option value="dropbox">Dropbox</option><option value="local">Lokaler Ordner</option></select></label><label>Lokal synchronisierter Ordner <span class="required">*</span><input id="storagePath" placeholder="C:\Users\Name\OneDrive\LiteratureVault"></label><label>Freigabelink (optional)<input id="storageShareUrl" type="url" placeholder="https://…"></label><label>Synchronisationsrate<select id="syncIntervalSeconds"><option value="5">Alle 5 Sekunden</option><option value="15">Alle 15 Sekunden</option><option value="30">Alle 30 Sekunden</option><option value="60">Jede Minute</option><option value="300">Alle 5 Minuten</option><option value="900">Alle 15 Minuten</option><option value="3600">Stündlich</option></select><span class="hint">Der Monitor prüft den lokalen Cloud-Ordner. Upload und Download erledigt der Desktop-Client Ihres Anbieters.</span></label><hr><details><summary>Recherche-Anbieter</summary><p class="hint">Schlüssel bleiben lokal in <code>.env</code>. Leere Schlüsselfelder ändern einen vorhandenen Schlüssel nicht.</p><label>DDB API-Schlüssel<input id="ddbApiKey" type="password" autocomplete="off" placeholder="leer lassen = unverändert"></label><p class="hint" id="ddbApiKeyHint"></p><label>Europeana API-Schlüssel<input id="europeanaApiKey" type="password" autocomplete="off" placeholder="leer lassen = unverändert"></label><p class="hint" id="europeanaApiKeyHint"></p><label>JSTOR XML Gateway – SRU-Adresse<input id="jstorSruUrl" type="url" placeholder="https://…"></label><label class="label-inline"><input id="baseOaiEnabled" type="checkbox"> BASE OAI-PMH ist für diese öffentliche IP freigeschaltet</label><p class="hint">JSTOR benötigt eine institutionelle Metasearch-Lizenz; BASE schaltet seine OAI-Schnittstelle IP-basiert frei.</p></details><details><summary>GitHub für Code und optionale Issues</summary><label>GitHub Name<input id="githubUsername" autocomplete="username"></label><label>GitHub E-Mail<input id="githubEmail" autocomplete="email"></label><label>Neuer GitHub Token<input id="githubToken" type="password" placeholder="leer lassen = unverändert"></label><p class="hint" id="tokenHint"></p></details><label>WebDAV URL<input id="webdavUrl"></label><label>WebDAV Benutzer<input id="webdavUsername"></label><label>WebDAV Passwort<input id="webdavPassword" type="password"></label><div class="dialog-actions"><button type="button" class="secondary-btn" data-close="settingsDialog">Abbrechen</button><button type="submit" class="primary-btn">Speichern</button></div></form></dialog>
-
-  <aside id="codeUpdateNotice" class="code-update-notice" hidden role="status" aria-live="polite">
-    <div><strong>Neuer Code-Stand verfügbar</strong><span id="codeUpdateMessage"></span></div>
-    <button id="codeUpdatePullBtn" type="button">Mit Git pull aktualisieren</button>
-  </aside>
+  </main>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
