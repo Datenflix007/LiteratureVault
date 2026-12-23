@@ -182,17 +182,23 @@ export const elsewhere = [
   ["ANNO (Zeitungen Österreichs)", (q) => "https://anno.onb.ac.at/anno-suche#searchMode=simple&query=" + E(q)], ["Library of Congress", (q) => "https://www.loc.gov/search/?q=" + E(q)], ["Handschriftenportal", (q) => "https://handschriftenportal.de/search?q=" + E(q)], ["Deutsche Inschriften Online", (q) => "https://www.inschriften.net/suche.html?tx_hisodat_search%5Bsearchterm%5D=" + E(q)], ["Regesta Imperii OPAC", () => "http://opac.regesta-imperii.de/"], ["Karlsruher Virtueller Katalog", () => "https://kvk.bibliothek.kit.edu/"]
 ];
 
-/** Alle gewählten Kataloge zugleich. `onDone` meldet jede Antwort, sobald sie da ist. */
+/* Der Browser hält höchstens sechs Verbindungen zum lokalen Server. Deshalb kommen die zuletzt
+   schnellen Kataloge zuerst dran, und die Wartezeit zählt erst ab der eigentlichen Anfrage. */
+const PARALLEL = 5, pace = { read() { try { return JSON.parse(localStorage.getItem("vault.katalogtempo")) || {}; } catch { return {}; } }, save(id, ms) { try { const t = pace.read(); t[id] = Math.round(t[id] ? (t[id] + ms) / 2 : ms); localStorage.setItem("vault.katalogtempo", JSON.stringify(t)); } catch { /* ohne Speicher bleibt die Reihenfolge */ } } };
+
+/** Alle gewählten Kataloge, mehrere zugleich. `onDone` meldet jede Antwort, sobald sie da ist. */
 export async function searchCatalogs(chosen, request, { limit = 25, offset = 0, signal, timeout = 20000, onDone } = {}) {
-  await Promise.all(chosen.map(async (c) => {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeout), cancel = () => stop.abort();
+  const speed = pace.read(), queue = [...chosen].sort((a, b) => (speed[a.id] || 2500) - (speed[b.id] || 2500));
+  const ask = async (c) => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), timeout), cancel = () => stop.abort(), from = Date.now();
     signal?.addEventListener("abort", cancel);
     try {
-      const r = await c.search(request, { limit, offset, signal: stop.signal });
+      const r = await c.search(request, { limit, offset, signal: stop.signal }); pace.save(c.id, Date.now() - from);
       onDone?.(c, { total: r.total, items: r.items.map((i) => ({ provider: c.id, ...i, title: clean(i.title), authors: list(i.authors).map(clean), year: String(i.year || "") })) });
     } catch (error) {
       if (signal?.aborted) return;
-      onDone?.(c, { error: error.name === "AbortError" ? "Keine Antwort nach " + timeout / 1000 + " Sekunden." : error.message });
+      pace.save(c.id, timeout); onDone?.(c, { error: error.name === "AbortError" ? "Keine Antwort nach " + timeout / 1000 + " Sekunden." : error.message });
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); }
-  }));
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, async () => { while (queue.length && !signal?.aborted) await ask(queue.shift()); }));
 }
