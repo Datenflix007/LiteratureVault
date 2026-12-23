@@ -1809,6 +1809,12 @@ function Handle-Api {
             Send-Json $Context @{ ok = $true; message = $msg; pushed = $pushed }
             return
         }
+        if ($Path -eq "/api/neustart" -and $method -eq "POST") {
+            Send-Json $Context @{ ok = $true }
+            $script:restartRequested = $true
+            $script:listener.Stop()
+            return
+        }
         if ($Path -eq "/api/shutdown" -and $method -eq "POST") {
             Send-Json $Context @{ ok = $true }
             $script:listener.Stop()
@@ -2047,6 +2053,7 @@ function Serve-File {
     $Context.Response.Close()
 }
 
+$script:restartRequested = $false
 $script:listener = New-Object Net.HttpListener
 $prefix = "http://localhost:$Port/"
 $script:listener.Prefixes.Add($prefix)
@@ -2080,4 +2087,11 @@ try {
 }
 finally {
     if ($script:listener.IsListening) { $script:listener.Stop() }
+    $script:listener.Close()
+    if ($script:restartRequested) {
+        # Nach einer Aktualisierung denselben Server mit neuem Code starten, ohne Fenster.
+        $options = @{ FilePath = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName; ArgumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Port', "$Port") }
+        if ([Environment]::OSVersion.Platform -eq 'Win32NT') { $options.WindowStyle = 'Hidden' }
+        Start-Process @options
+    }
 }
