@@ -149,7 +149,7 @@ const checks = {
     const th = archives.parseThulb({ response: { numFound: 16, docs: [{ id: "HisBest_imgitem_00000324", title: ["Diederichs-Graphik 0095", "Titelzeichnung"], date: ["1899", "2013-01-01T00:00:00.000Z"], shelfmark: ["Diederichs-Graphik 0095"], facetObjectType: "Bild" }] } }, names.emptyPerson(), { id: "t", name: "T" });
     assert.deepEqual([th.hits[0].title, th.hits[0].date, th.hits[0].archive.reference], ["Titelzeichnung", "1899", "Diederichs-Graphik 0095"]);
     const db = archives.parseBiographie({ response: { numFound: 1, docs: [{ id: "sfz1644", defgnd: "118651218", defnam: "Avenarius, Ferdinand", r_flr: "\n 1856-12-20\n – \n 1923-09-22\n", f_pids: ["NDB/ADB/Index", "Kalliope-Verbund"] }] } }, { ...names.emptyPerson(), birthYear: "1856" }, { id: "d", name: "D" }).hits[0];
-    assert.equal(db.date, "1856-12-20–1923-09-22"); assert.equal(db.pro.length, 1); assert.match(db.details[1], /^Verzeichnet in: Kalliope-Verbund$/);
+    assert.equal(db.date, "1856-12-20–1923-09-22"); assert.equal(db.pro.length, 1); assert.match(db.details[0], /^Verzeichnet in: Kalliope-Verbund$/);
     const oa = archives.parseOpenArch({ response: { number_found: 5, docs: [{ identifier: "x", archive_code: "nar", archive_org: "NARA", personname: "Artur Schultze-Naumburg", eventtype: "Lidmaatschap NSDAP", eventplace: ["Berlin-Grunewald"], sourcetype: "NSDAP-ledenkartotheek", relationtype: "Geregistreerde", eventdate: { year: 1930, month: 7, day: 1 }, url: "https://x" }] } }, names.emptyPerson(), { id: "o", name: "O" }).hits[0];
     assert.deepEqual([oa.date, oa.details[0], oa.archive.collection], ["1930-07-01", "Mitgliedschaft in der NSDAP, Berlin-Grunewald", "NSDAP-Mitgliederkartei"]);
   },

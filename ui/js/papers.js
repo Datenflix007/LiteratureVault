@@ -36,8 +36,8 @@ export function parseLux(d) {
 export function parseDelpher(xml) {
   const get = (b, t) => clean(decode((new RegExp("<(?:dc|dcx):" + t + "\\b[^>]*>([\\s\\S]*?)</(?:dc|dcx):" + t + ">").exec(b) || [])[1] || ""));
   return { total: Number((/numberOfRecords>(\d+)/.exec(xml) || [])[1] || 0), pages: [...xml.matchAll(/<srw:recordData>([\s\S]*?)<\/srw:recordData>/g)].map(([, b]) => {
-    const id = get(b, "identifier").replace(/:ocr$/, ""), date = get(b, "date").slice(0, 10).replace(/\//g, "-");
-    return { id: "nl:" + id.split("urn=").pop(), headline: get(b, "title").replace(/\.$/, ""), paper: get(b, "papertitle") || get(b, "publisher"), full: get(b, "papertitle") || get(b, "publisher"), date, year: Number(date.slice(0, 4)) || 0, page: Number(get(b, "page")) || 0, place: get(b, "spatialCreation") || "", snippets: [], url: id.replace(/^http:/, "https:") };
+    const name = [get(b, "papertitle"), get(b, "publisher")].find((v) => v && !/^\[?s\.\s?n\.?/i.test(v)) || ""; const id = get(b, "identifier").replace(/:ocr$/, ""), date = get(b, "date").slice(0, 10).replace(/\//g, "-");
+    return { id: "nl:" + id.split("urn=").pop(), headline: get(b, "title").replace(/\.$/, ""), paper: name, full: name || "Den Namen der Zeitung zeigt erst das Digitalisat", date, year: Number(date.slice(0, 4)) || 0, page: Number(get(b, "page")) || 0, place: get(b, "spatialCreation") || "", snippets: [], url: id.replace(/^http:/, "https:") };
   }) };
 }
 
@@ -68,7 +68,7 @@ export function parseDdc(d, corpus, query = "") {
     if (seen.has(key)) { if (text && seen.get(key).snippets.length < 3) seen.get(key).snippets.push(text); continue; }
     const date = String(m.date_ || ""), day = /^\d{4}-\d\d-\d\d$/.test(date) && !/-12-31$/.test(date);
     const link = ddcLink[corpus]?.(m, page) || (/^https?:/.test(m.url || "") ? m.url : "https://ddc.dwds.de/dstar/" + corpus + "/dstar.perl?q=" + E(query));
-    const x = { id: corpus + ":" + key, paper: clean(day ? String(m.bibl || "").replace(/\.?\s*\d{4}-\d\d-\d\d\.?$/, "") : m.title || m.bibl), full: clean(m.bibl || m.title), date: day ? date : date.slice(0, 4), year: Number(date.slice(0, 4)) || 0, page, place: m.place || "", publisher: m.publisher || "", authors: clean(m.author || m.editor || "").split(/\s*[:;]\s*(?=\p{Lu})/u).filter(Boolean), edited: !clean(m.author) && Boolean(clean(m.editor)), subject: [m.unterrichtsfach, m.schulform].filter(Boolean).join(", "), snippets: text ? [text] : [], url: link };
+    const x = { id: corpus + ":" + key, paper: clean(day ? String(m.bibl || "").replace(/\.?\s*\d{4}-\d\d-\d\d\.?$/, "") : String(m.title || m.bibl || "").split(/\s*;\s|\s*\[/)[0]), full: clean(m.bibl || m.title), date: day ? date : date.slice(0, 4), year: Number(date.slice(0, 4)) || 0, page, place: m.place || "", publisher: m.publisher || "", authors: clean(m.author || m.editor || "").split(/\s*[:;]\s*(?=\p{Lu})/u).filter(Boolean), edited: !clean(m.author) && Boolean(clean(m.editor)), subject: [m.unterrichtsfach, m.schulform].filter(Boolean).join(", "), snippets: text ? [text] : [], url: link };
     seen.set(key, x); pages.push(x);
   }
   return { total: Number(d.nhits_) || 0, pages };

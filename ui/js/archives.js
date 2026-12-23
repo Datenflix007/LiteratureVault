@@ -341,7 +341,7 @@ const openArch = {
 export function parseBiographie(d, person, source, now = new Date()) {
   const skip = /^(NDB\/ADB\/Index|Literaturnachweis|Werknachweis)/;
   return { total: d.response?.numFound || 0, hits: (d.response?.docs || []).map((x) => {
-    const life = clean(x.r_flr).replace(/^(Lebensdaten|Wirkungsdaten)\s*/, "").replace(/\s*[–-]\s*/, "–"), c = /Wirkungsdaten/.test(x.r_flr || "") ? { pro: [], contra: [] } : compareYears(person, life), projects = [].concat(x.f_pids || []).filter((p) => !skip.test(p));
+    const life = clean(x.r_flr).replace(/^(Lebensdaten|Wirkungsdaten)\s*/, "").replace(/\s+[–-]\s+/, "–"), c = /Wirkungsdaten/.test(x.r_flr || "") ? { pro: [], contra: [] } : compareYears(person, life), projects = [].concat(x.f_pids || []).filter((p) => !skip.test(p));
     return find(source, person, now, { id: x.id, type: "object", title: x.defnam, date: life, details: [clean([].concat(x.r_leb || [])[0]), projects.length ? "Verzeichnet in: " + projects.slice(0, 9).join("; ") + (projects.length > 9 ? " und " + (projects.length - 9) + " weiteren" : "") : ""], institution: "Deutsche Biographie", reference: x.defgnd ? "GND " + x.defgnd : x.id, url: "https://www.deutsche-biographie.de/" + x.id + ".html", pro: c.pro, contra: c.contra });
   }) };
 }
