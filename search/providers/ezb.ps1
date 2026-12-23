@@ -1,4 +1,4 @@
-function Invoke-EzbResearchProvider {
+﻿function Invoke-EzbResearchProvider {
     param($Request)
 
     $query = (Get-ResearchQueryText $Request).Trim()

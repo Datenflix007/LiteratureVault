@@ -1,11 +1,18 @@
-# MyLiteratureVault
+# LiteratureVault
 
-![1792278621082](image/README/1792278621082.png)
+![Übersicht mit zwei Beispielprojekten](docs/screenshots/uebersicht.png)
 
-MyLiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
+LiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
 WebDAV-Speicher. Literatur, Quellen, Aufgaben und Projektordner bleiben dabei
 auf Ihrem Rechner bzw. in Ihrem bereits synchronisierten Cloud-Ordner – nicht
 in GitHub und nicht in Git LFS.
+
+> **Beta (Version 0.5.0).** Die Fassung ohne Docker wurde unter Linux
+> gestartet und getestet (WebDAV, Oberfläche, Projekte), unter Windows und
+> macOS steht ein vollständiger Durchlauf noch aus.
+> Legen Sie vor dem ersten Einsatz eine Sicherung Ihrer Zotero-Bibliothek an
+> und melden Sie Fehler unter
+> [Issues](https://github.com/Datenflix007/LiteratureVault/issues).
 
 ### Was Sie vorher brauchen
 
@@ -16,16 +23,15 @@ in GitHub und nicht in Git LFS.
 ### 1. Starten
 
 1. Dieses Repository herunterladen oder klonen.
-2. Im Projektordner `.env.example` nach `.env` kopieren, zum Beispiel mit
-   `Copy-Item .env.example .env` in PowerShell.
-3. Nur die lokale `.env` öffnen und die Werte eintragen. Insbesondere benötigen
-   WebDAV-Benutzername und -Passwort sowie `ZOTERO_STORAGE_PATH` einen Wert.
-4. Im Projektordner starten:
+2. Im Projektordner starten:
    - **Windows:** `quickstart.bat` doppelklicken.
    - **macOS / Linux:** im Terminal `./quickstart.sh` ausführen (benötigt
      [PowerShell 7](https://learn.microsoft.com/de-de/powershell/scripting/install/installing-powershell)
      für die Oberfläche; das Skript bietet die Installation an).
-5. Warten, bis `Fertig! Alle Dienste laufen.` erscheint. Danach öffnet sich die
+3. Beim ersten Start die Fragen beantworten (Cloud-Anbieter und Ordner). Die
+   GitHub-Angaben können leer bleiben. Die Antworten stehen danach in der
+   lokalen Datei `.env`.
+4. Warten, bis `Fertig! Alle Dienste laufen.` erscheint. Danach öffnet sich die
    Oberfläche unter [http://localhost:8765](http://localhost:8765).
 
 Docker wird nicht mehr benötigt. Der WebDAV-Server für Zotero ist
@@ -62,6 +68,8 @@ in Git LFS aufgenommen.
 
 Unter Windows lädt `quickstart.bat` beim ersten Start die offizielle SQLite-
 Kommandozeile nach `.tools/sqlite/sqlite3.exe` und prüft sie vor dem UI-Start.
+Unter macOS und Linux wird das installierte `sqlite3` benutzt (Linux z. B.
+`sudo apt install sqlite3`).
 Danach arbeitet die Zeitlinie offline und ohne separaten Datenbankserver.
 
 ### 2. Zotero einmalig verbinden
@@ -86,7 +94,7 @@ Der Quickstart legt darin auch den benötigten Unterordner `zotero` an: Zotero
 schreibt seine Anhangsdateien automatisch nach `…/zotero/<Schlüssel>.zip`.
 Die in Zotero eingetragene URL bleibt trotzdem `http://localhost:8080`.
 
-### 3. MyLiteratureVault-Plugin installieren
+### 3. LiteratureVault-Plugin installieren
 
 Das Plugin ist erforderlich, damit neu angelegte Projekte als Zotero-Sammlungen
 erscheinen und Recherchetreffer importiert werden können.
@@ -98,11 +106,11 @@ erscheinen und Recherchetreffer importiert werden können.
    ```
 2. In Zotero **Extras → Erweiterungen → Zahnrad → Add-on aus Datei
    installieren…** wählen.
-3. `dist\myliteraturevault-zotero.xpi` auswählen und Zotero neu starten.
-4. In Zotero **Ansicht → MyLiteratureVault-Projekte mit Zotero
+3. `dist\literaturevault-zotero.xpi` auswählen und Zotero neu starten.
+4. In Zotero **Ansicht → LiteratureVault-Projekte mit Zotero
    synchronisieren** wählen.
 
-Die Erweiterung ist Version **0.4.4** und für Zotero `10.0.*` vorgesehen. Sie
+Die Erweiterung ist Version **0.5.0** und für Zotero `10.0.*` vorgesehen. Sie
 prüft beim Start und danach etwa alle 30 Sekunden, ob ein Abgleich ansteht.
 
 ## So benutzen Sie das Tool
@@ -278,7 +286,7 @@ Sammlungen geschieht bewusst nicht automatisch durch den Abgleich.
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | WebDAV-Server startet nicht                    | `webdav.log` ansehen. Häufigste Ursache: Port 8080 ist noch vom alten Docker-Container belegt (`docker compose down`).           |
 | Oberfläche nicht erreichbar                   | `check-status.bat` ausführen; bei Bedarf `start-ui.bat` starten.                                                              |
-| Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → MyLiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
+| Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → LiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
 | Treffer fehlen oder ein Provider meldet Fehler | Provider erneut versuchen oder andere Quelle aktivieren. Ergebnisse und Fehler eines Providers blockieren die übrigen nicht.      |
 | Keine Anhänge in GitHub                       | Das ist korrekt: Anhänge und Forschungsdaten bleiben im externen Speicher.                                                        |
 
@@ -313,7 +321,7 @@ node .\tests\zotero-collection-move.tests.mjs
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |
-| `build-zotero-plugin.ps1`             | Erzeugt `dist/myliteraturevault-zotero.xpi`.                                   |
+| `build-zotero-plugin.ps1`             | Erzeugt `dist/literaturevault-zotero.xpi`.                                   |
 
 Weitere technische Details für die Erweiterung stehen in
 [zotero-plugin/README.md](zotero-plugin/README.md).
@@ -334,3 +342,10 @@ Laufzeitprotokolle, den lokalen Fallback `data/` und die
 generierte XPI-Datei. Zotero-Anhänge, private Forschungsprojektdateien und
 lokale Zugänge gehören ausschließlich in den externen, synchronisierten
 Speicher.
+
+## Lizenz und Zitieren
+
+LiteratureVault steht unter der [MIT-Lizenz](LICENSE), © 2026 Felix Staacke.
+Angaben zum Zitieren stehen in [CITATION.cff](CITATION.cff). rclone und SQLite
+sind nicht enthalten; sie werden beim ersten Start von den offiziellen Seiten
+geladen und haben eigene Lizenzen.

@@ -43,7 +43,10 @@ function Get-DefaultStoragePath {
     $oneDrive = @($oneDriveFolders | Where-Object { $_.Name -like "OneDrive - *" } | Select-Object -First 1).FullName
     if ([string]::IsNullOrWhiteSpace($oneDrive)) { $oneDrive = [Environment]::GetEnvironmentVariable("OneDrive") }
     if ([string]::IsNullOrWhiteSpace($oneDrive)) { $oneDrive = Join-Path $env:USERPROFILE "OneDrive" }
-    return (Join-Path $oneDrive "MyLiteratureVault")
+    # Bestehenden Ordner unter dem früheren Namen weiterverwenden
+    $previous = Join-Path $oneDrive "MyLiteratureVault"
+    if (Test-Path -LiteralPath $previous) { return $previous }
+    return (Join-Path $oneDrive "LiteratureVault")
 }
 
 function Get-StoragePath {
@@ -51,6 +54,10 @@ function Get-StoragePath {
     if ([string]::IsNullOrWhiteSpace($storagePath)) { $storagePath = Get-DefaultStoragePath }
     if (-not [IO.Path]::IsPathRooted($storagePath)) { $storagePath = Join-Path $ScriptDir $storagePath }
     return [IO.Path]::GetFullPath($storagePath)
+}
+
+function Test-GitRepository {
+    return [bool](Get-Command git -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $ScriptDir '.git'))
 }
 
 function Ensure-EnvFile {
@@ -118,15 +125,31 @@ function Ensure-EnvFile {
     [Environment]::SetEnvironmentVariable("STORAGE_PROVIDER", $provider, "Process")
     [Environment]::SetEnvironmentVariable("ZOTERO_STORAGE_PATH", $storagePath, "Process")
     [Environment]::SetEnvironmentVariable("STORAGE_SHARE_URL", $shareUrl, "Process")
-    if ($githubUser)  { git config user.name  $githubUser  | Out-Null }
-    if ($githubEmail) { git config user.email $githubEmail | Out-Null }
-    Write-Ok ".env erstellt und Git-Benutzer gesetzt"
+    [Environment]::SetEnvironmentVariable("WEBDAV_URL", "http://localhost:8080", "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_USERNAME", "zotero", "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_PASSWORD", $webDavPassword, "Process")
+    [Environment]::SetEnvironmentVariable("WEBDAV_BACKEND", "rclone", "Process")
+    # Ohne Git-Klon (z. B. ZIP-Download) gibt es keinen Git-Benutzer zu setzen
+    if (Test-GitRepository) {
+        if ($githubUser)  { git config user.name  $githubUser  | Out-Null }
+        if ($githubEmail) { git config user.email $githubEmail | Out-Null }
+    }
+    Write-Ok ".env erstellt"
 }
 
 # ----------- Git pull ------------------------------------------------
 
 function Invoke-GitRemotePull {
     Write-Step "[2/7] GitHub-Stand pruefen"
+
+    if (-not (Test-GitRepository)) {
+        Write-Info "Kein Git-Klon (z. B. ZIP-Download) - Aktualisierung uebersprungen."
+        return
+    }
+
+    # Git meldet auch Fortschritt ueber stderr; Windows PowerShell 5.1 wuerde
+    # das bei "Stop" als Abbruch werten. Die Funktion prueft LASTEXITCODE selbst.
+    $ErrorActionPreference = "Continue"
 
     $token = $env:GITHUB_TOKEN
     $auth = if ($token) {
@@ -601,7 +624,7 @@ function Ensure-SqliteDriver {
         $architecture = if ([Environment]::Is64BitOperatingSystem -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq 'Arm64') { 'arm64' } else { 'x64' }
         $version = '3540100'
         $download = "https://www.sqlite.org/2026/sqlite-tools-win-$architecture-$version.zip"
-        $archive = Join-Path ([IO.Path]::GetTempPath()) ("myliteraturevault-sqlite-$version.zip")
+        $archive = Join-Path ([IO.Path]::GetTempPath()) ("literaturevault-sqlite-$version.zip")
         try {
             New-Item -ItemType Directory -Path $toolsRoot -Force | Out-Null
             Write-Info "SQLite-Treiber wird einmalig aus der offiziellen SQLite-Ausgabe geladen."
@@ -673,7 +696,7 @@ function Start-VaultUi {
 
 Clear-Host
 Write-Host "==========================================" -ForegroundColor Blue
-Write-Host " MyLiteratureVault Quickstart             " -ForegroundColor Blue
+Write-Host " LiteratureVault Quickstart             " -ForegroundColor Blue
 Write-Host "==========================================" -ForegroundColor Blue
 
 try {

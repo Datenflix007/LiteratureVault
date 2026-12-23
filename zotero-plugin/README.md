@@ -1,13 +1,13 @@
-# MyLiteratureVault Zotero-Plugin
+# LiteratureVault Zotero-Plugin
 
-Das Plugin verbindet die lokale MyLiteratureVault-UI mit Zotero und legt für
+Das Plugin verbindet die lokale LiteratureVault-UI mit Zotero und legt für
 jedes Projekt echte Sammlungen in **Meine Bibliothek** an. Aktuelle Version:
-**0.4.4**. Sie ist für **Zotero 10.0.\*** freigegeben.
+**0.5.0**. Sie ist für **Zotero 10.0.\*** freigegeben.
 
 ## Voraussetzungen
 
 - Zotero 10.0.x
-- MyLiteratureVault muss über `quickstart.bat` laufen, damit
+- LiteratureVault muss über `quickstart.bat` laufen, damit
   `http://localhost:8765` erreichbar ist.
 
 ## XPI bauen und manuell installieren
@@ -18,12 +18,12 @@ Das Plugin wird aus dem Wurzelordner des Repositories gebaut:
 powershell -ExecutionPolicy Bypass -File .\build-zotero-plugin.ps1
 ```
 
-Danach die erzeugte `dist/myliteraturevault-zotero.xpi` in Zotero installieren:
+Danach die erzeugte `dist/literaturevault-zotero.xpi` in Zotero installieren:
 
 1. **Extras** → **Erweiterungen** öffnen.
 2. Das Zahnrad-Menü öffnen.
 3. **Add-on aus Datei installieren…** wählen.
-4. `dist/myliteraturevault-zotero.xpi` auswählen.
+4. `dist/literaturevault-zotero.xpi` auswählen.
 5. Zotero neu starten.
 
 Die Erweiterung wird nicht automatisch installiert oder aktualisiert. Das
@@ -49,7 +49,7 @@ Vorhandene passende Sammlungen werden wiederverwendet; der Abgleich löscht
 keine eigenen Zotero-Sammlungen. Bei einem sofortigen Abgleich in Zotero:
 
 ```text
-Ansicht → MyLiteratureVault-Projekte mit Zotero synchronisieren
+Ansicht → LiteratureVault-Projekte mit Zotero synchronisieren
 ```
 
 Die Projekt-UI liest die bibliografischen Einträge aus den Unterordnern direkt
@@ -66,5 +66,5 @@ dupliziert.
 Zum Öffnen der lokalen Oberfläche in Zotero:
 
 ```text
-Ansicht → MyLiteratureVault öffnen
+Ansicht → LiteratureVault öffnen
 ```

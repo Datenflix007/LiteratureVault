@@ -2,10 +2,10 @@
 setlocal
 cd /d "%~dp0"
 
-title MyLiteratureVault Status
+title LiteratureVault Status
 echo.
 echo ========================================
-echo MyLiteratureVault Status
+echo LiteratureVault Status
 echo ========================================
 echo.
 

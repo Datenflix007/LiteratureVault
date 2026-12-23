@@ -30,6 +30,10 @@ load_env() {
   done < .env
 }
 
+has_git_repo() {
+  command -v git >/dev/null 2>&1 && [ -e "$SCRIPT_DIR/.git" ]
+}
+
 create_env_file() {
   step "[1/7] Projekt einrichten"
 
@@ -55,14 +59,18 @@ create_env_file() {
   fi
   provider="${provider:-onedrive}"
   case "$provider" in onedrive|nextcloud|dropbox|local) ;; *) warn "Unbekannter Anbieter '$provider'; verwende onedrive."; provider="onedrive" ;; esac
-  default_storage_path="$HOME/OneDrive/MyLiteratureVault"
+  default_storage_path="$HOME/OneDrive/LiteratureVault"
+  # Bestehenden Ordner unter dem frueheren Namen weiterverwenden
+  if [[ -d "$HOME/OneDrive/MyLiteratureVault" ]]; then default_storage_path="$HOME/OneDrive/MyLiteratureVault"; fi
   read -r -p "Lokal synchronisierter Cloud-Ordner (Standard: $default_storage_path): " storage_path
   storage_path="${storage_path:-$default_storage_path}"
   read -r -p "Optionaler Freigabelink zu diesem Ordner: " share_url_input
   share_url="${share_url_input:-$share_url}"
 
   # Zufaelliges WebDAV-Passwort statt eines festen Standardwerts
-  webdav_password="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)"
+  # (erst lesen, dann filtern: "tr | head" bricht mit pipefail das Skript ab)
+  webdav_password="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
+  webdav_password="${webdav_password:0:24}"
 
   cat > .env <<EOF
 # GitHub Configuration
@@ -84,15 +92,20 @@ STORAGE_SHARE_URL=$share_url
 EOF
 
   chmod 600 .env
-  git config user.name  "$github_user"
-  git config user.email "$github_email"
+  # Ohne Git-Klon (z. B. ZIP-Download) gibt es keinen Git-Benutzer zu setzen
+  if has_git_repo; then
+    if [ -n "$github_user" ];  then git config user.name  "$github_user"; fi
+    if [ -n "$github_email" ]; then git config user.email "$github_email"; fi
+  fi
   export GITHUB_USERNAME="$github_user"
   export GITHUB_EMAIL="$github_email"
   export GITHUB_TOKEN="$github_token"
   export STORAGE_PROVIDER="$provider"
   export ZOTERO_STORAGE_PATH="$storage_path"
   export STORAGE_SHARE_URL="$share_url"
-  ok ".env erstellt und Git-Benutzer gesetzt"
+  export WEBDAV_URL="http://localhost:8080" WEBDAV_USERNAME="zotero" WEBDAV_BACKEND="rclone"
+  export WEBDAV_PASSWORD="$webdav_password"
+  ok ".env erstellt"
 }
 
 # ── Git pull ─────────────────────────────────────────────────────────
@@ -109,6 +122,11 @@ git_remote() {
 
 pull_remote_updates() {
   step "[2/7] GitHub-Stand pruefen"
+
+  if ! has_git_repo; then
+    info "Kein Git-Klon (z. B. ZIP-Download) – Aktualisierung uebersprungen."
+    return
+  fi
 
   if ! git_remote fetch --prune 2>/dev/null; then
     warn "Fetch fehlgeschlagen – arbeite lokal weiter."
@@ -545,7 +563,8 @@ start_ui() {
     return
   fi
 
-  if pgrep -f "vault-ui\.ps1" >/dev/null 2>&1; then
+  # Antwort der Oberflaeche pruefen: ein Prozessname allein genuegt nicht
+  if curl -fsS --noproxy "*" --max-time 3 -o /dev/null "http://localhost:8765/api/status" 2>/dev/null; then
     ok "UI laeuft bereits auf http://localhost:8765"
   else
     nohup pwsh -NoProfile -File "$SCRIPT_DIR/vault-ui.ps1" \
@@ -562,13 +581,14 @@ start_ui() {
 # ── Main ──────────────────────────────────────────────────────────────
 
 echo "=========================================="
-echo " MyLiteratureVault Quickstart"
+echo " LiteratureVault Quickstart"
 echo "=========================================="
 
 create_env_file
 pull_remote_updates
 ensure_zotero_installed
 ensure_pwsh_installed
+command -v sqlite3 >/dev/null 2>&1 || warn "sqlite3 fehlt: Die Projekt-Zeitlinie bleibt leer. Installieren z. B. mit: sudo apt install sqlite3"
 if [ "${WEBDAV_BACKEND:-rclone}" = "docker" ]; then
   ensure_docker_installed
   start_docker

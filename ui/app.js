@@ -33,6 +33,7 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const API_BASE = location.protocol === "http:" || location.protocol === "https:" ? "" : "http://localhost:8765";
 const themeStorageKey = "myliteraturevault.theme";
+const projectTypeLabels = { term_paper: "Hausarbeit", seminar_paper: "Seminararbeit", paper: "Paper", research_project: "Forschungsprojekt", dissertation: "Dissertation", other: "Sonstiges" };
 const phaseLabels = { planning: "Konzept", research: "Recherche", writing: "Schreiben", review: "Überarbeitung", done: "Abgeschlossen" };
 const taskStatusLabels = { open: "Offen", in_progress: "In Arbeit", blocked: "Blockiert", done: "Erledigt" };
 const priorityLabels = { high: "Hoch", normal: "Normal", low: "Niedrig" };
@@ -214,7 +215,7 @@ function projectTable(projects, { trash = false, archived = false } = {}) {
   return '<div class="project-table-wrap"><table class="project-table"><thead><tr><th>Projekt</th><th>Status</th><th>Forschungsfrage</th><th>Aufgaben</th><th>Nächste Aufgabe</th><th>Frist</th><th>Zuletzt bearbeitet</th><th><span class="sr-only">Aktionen</span></th></tr></thead><tbody>' + projects.map((project) => {
     const tasks = project.tasks || project.todos || [];
     const nextTask = tasks.find((task) => task.status !== "done")?.title || "Keine offene Aufgabe";
-    const details = [project.projectType, project.subject].filter(Boolean).join(" · ") || "Ohne Einordnung";
+    const details = [projectTypeLabels[project.projectType] || project.projectType, project.subject].filter(Boolean).join(" · ") || "Ohne Einordnung";
     const action = trash
       ? '<button type="button" class="text-btn" data-restore-project="' + project.id + '">Wiederherstellen</button><button type="button" class="icon-button small" title="Endgültig löschen" data-permanent-delete-project="' + project.id + '">×</button>'
       : archived
@@ -869,7 +870,7 @@ function renderWorkspace() {
   const sourceCount = references.filter((reference) => reference.kind === "source").length;
   const zoteroLabel = zotero.status === "linked" ? "Zotero: " + (zotero.collectionName || "verknüpft") : "Zotero-Abgleich ausstehend";
   $("projectWorkspace").innerHTML =
-    '<section class="workspace-header compact-header phase-' + esc(project.status) + '"><div class="workspace-title"><p class="eyebrow">' + esc(phase) + ' · ' + (project.deadline ? "Termin " + esc(formatDate(project.deadline)) : "Termin offen") + '</p><h2>' + esc(project.name) + '</h2><div class="workspace-meta"><span class="state">' + esc(project.projectType || "Projekt") + '</span><span class="zotero-state ' + esc(zotero.status || "pending") + '">' + esc(zoteroLabel) + '</span></div></div>' + progressRing(project.progress, "Aufgaben") + '</section>' +
+    '<section class="workspace-header compact-header phase-' + esc(project.status) + '"><div class="workspace-title"><p class="eyebrow">' + esc(phase) + ' · ' + (project.deadline ? "Termin " + esc(formatDate(project.deadline)) : "Termin offen") + '</p><h2>' + esc(project.name) + '</h2><div class="workspace-meta"><span class="state">' + esc(projectTypeLabels[project.projectType] || project.projectType || "Projekt") + '</span><span class="zotero-state ' + esc(zotero.status || "pending") + '">' + esc(zoteroLabel) + '</span></div></div>' + progressRing(project.progress, "Aufgaben") + '</section>' +
     researchQuestionCard +
     '<div class="workspace-metrics compact-metrics"><article><span>Aufgaben</span><strong>' + (project.todoCount || 0) + '</strong><p>' + (project.inProgressTodoCount || 0) + ' in Arbeit · ' + (project.doneTodoCount || 0) + ' erledigt</p></article><article><span>Literatur</span><strong>' + literatureCount + '</strong><p>aus der Zotero-Projektsammlung</p></article><article><span>Quellen</span><strong>' + sourceCount + '</strong><p>aus der Zotero-Projektsammlung</p></article><article><span>Termin</span><strong class="date-metric">' + esc(project.deadline ? formatDate(project.deadline) : "—") + '</strong><p>Projektbrief</p></article></div>' +
     researchConceptEditor(project) +

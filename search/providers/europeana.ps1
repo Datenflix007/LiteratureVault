@@ -1,4 +1,4 @@
-function Get-EuropeanaValues {
+﻿function Get-EuropeanaValues {
     param($Value)
     if ($null -eq $Value) { return @() }
     if ($Value -is [string]) { return @($Value.Trim() | Where-Object { $_ }) }
@@ -33,7 +33,7 @@ function Invoke-EuropeanaResearchProvider {
         $sourceUrl = if ($shownAt) { $shownAt } elseif ($item.guid) { "$($item.guid)" } elseif ($item.id) { "https://www.europeana.eu/item/$($item.id)" } else { 'https://www.europeana.eu/' }
         $rights = @(Get-EuropeanaValues $item.rights) -join ' '
         $openAccess = if ($rights -match '(?i)(publicdomain|creativecommons|cc0|rightsstatements.org/vocab/noC)') { 'open' } else { 'unknown' }
-        $results += New-NormalizedResearchResult -Provider 'europeana' -ProviderRecordId "$($item.id)" -Title "@((Get-EuropeanaValues $item.title)[0])" -Authors (Get-EuropeanaValues $item.dcCreator) -PublicationYear (Get-EuropeanaYear $item) -PublicationType "@((Get-EuropeanaValues $item.type)[0])" -Abstract "@((Get-EuropeanaValues $item.dcDescription)[0])" -Keywords ((Get-EuropeanaValues $item.dcSubject) + (Get-EuropeanaValues $item.europeanaCollectionName)) -Language "@((Get-EuropeanaValues $item.language)[0])" -Doi "@($identifiers | Where-Object { $_ -match '(?i)(doi\.org/|^10\.)' } | Select-Object -First 1)" -SourceUrl $sourceUrl -FulltextUrl "$shownBy" -OpenAccessStatus $openAccess -Publisher "@((Get-EuropeanaValues $item.dataProvider)[0])"
+        $results += New-NormalizedResearchResult -Provider 'europeana' -ProviderRecordId "$($item.id)" -Title "$(@(Get-EuropeanaValues $item.title)[0])" -Authors (Get-EuropeanaValues $item.dcCreator) -PublicationYear (Get-EuropeanaYear $item) -PublicationType "$(@(Get-EuropeanaValues $item.type)[0])" -Abstract "$(@(Get-EuropeanaValues $item.dcDescription)[0])" -Keywords ((Get-EuropeanaValues $item.dcSubject) + (Get-EuropeanaValues $item.europeanaCollectionName)) -Language "$(@(Get-EuropeanaValues $item.language)[0])" -Doi "$($identifiers | Where-Object { $_ -match '(?i)(doi\.org/|^10\.)' } | Select-Object -First 1)" -SourceUrl $sourceUrl -FulltextUrl "$shownBy" -OpenAccessStatus $openAccess -Publisher "$(@(Get-EuropeanaValues $item.dataProvider)[0])"
     }
     return [PSCustomObject]@{ results = @($results); total = $total }
 }
