@@ -177,7 +177,7 @@ JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
 öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
 Suchwörtern im Browser.
 
-![Literatursuche mit Handapparat](docs/screenshots/recherche-literatur.png)
+![Literatursuche mit Auswahl der Kataloge](docs/screenshots/recherche-auswahl.jpg)
 
 ### Archivalien und Bilder zu einem Thema
 
