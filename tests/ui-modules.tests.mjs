@@ -28,6 +28,9 @@ const checks = {
     const author = { name: "Paul Schultze-Naumburg", names: ["Paul Schultze-Naumburg"] };
     const list = works.marcRecords(read("dnb.xml")).map((r) => works.dnbWork(r, author)).filter(Boolean);
     assert.ok(list.length > 8);
+    const records = works.marcRecords(read("dnb.xml"));
+    assert.ok(records.filter((r) => works.hasGnd(r, "118891987")).length > 5);
+    assert.equal(records.filter((r) => works.hasGnd(r, "11889198")).length, 0);
     const twin = { ...list[0], ids: {}, isbn: "", doi: "", sources: ["Test"] };
     assert.equal(works.dedupe([...list, twin]).length, works.dedupe(list).length);
     const a = { ...twin, edition: "2. Aufl." }, b = { ...twin, edition: "5. Aufl." };

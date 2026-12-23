@@ -92,17 +92,20 @@ export function openAlexWork(item, author) {
   };
 }
 
+/** Die DNB findet über die GND-Nummer auch Titel über die Person. Hier zählen nur Verfasser und Mitwirkende. */
+export const hasGnd = (r, gnd) => [...r.get("100", "0"), ...r.get("700", "0")].some((v) => v.replace(/^\(DE-588\)/, "") === gnd || v.endsWith("/gnd/" + gnd));
+
 export const workSources = [
   {
     id: "dnb", name: "DNB", about: "Bücher, Broschüren, Reihen, Auflagen",
     async collect(author, { max = 500, progress, ...options }) {
-      const queries = author.gnd ? ['nid="' + author.gnd + '"'] : author.names.map((n) => 'PER="' + n.replace(/"/g, "") + '"');
+      const queries = author.gnd ? ['WOE="' + author.gnd + '"'] : author.names.map((n) => 'PER="' + n.replace(/"/g, "") + '"');
       const works = new Map();
       for (const query of queries) {
         for (let start = 1; start <= max; start += 100) {
           const xml = await vaultFetch(sru("dnb", query, 100, start), { gap: 300, ...options });
           const records = marcRecords(xml);
-          records.forEach((r) => { const w = dnbWork(r, author); if (w) works.set(w.ids.dnb, w); });
+          records.filter((r) => !author.gnd || hasGnd(r, author.gnd)).forEach((r) => { const w = dnbWork(r, author); if (w) works.set(w.ids.dnb, w); });
           const total = Number((/<numberOfRecords>(\d+)</.exec(xml) || [])[1] || 0);
           progress?.("DNB: " + Math.min(start + records.length - 1, total) + " von " + total + " Datensätzen gelesen");
           if (records.length < 100 || start + 100 > total) break;
