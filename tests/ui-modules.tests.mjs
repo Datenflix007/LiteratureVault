@@ -139,6 +139,10 @@ const checks = {
     assert.deepEqual([String(ha.year), ha.authors[0]], ["1906", "Schweizer Heimatschutz"]);
     assert.equal(new Set(catalogs.catalogs.map((c) => c.id)).size, catalogs.catalogs.length);
   },
+  "Namen in der GND: zwei Dienste, Namensgleiche bleiben getrennt"() {
+    const found = works.parseLobidPersons({ member: [{ gndIdentifier: "118585983", preferredName: "Muthesius, Hermann", type: ["Person"], dateOfBirth: ["1861-04-20"], dateOfDeath: ["1927-10-26"], professionOrOccupation: [{ label: "Architekt" }] }, { gndIdentifier: "125736851", preferredName: "Muthesius, Klaus", type: ["Person"] }, { gndIdentifier: "1", preferredName: "Muthesius, Hermann", type: ["UndifferentiatedPerson"] }] }, { name: "Hermann Muthesius" });
+    assert.equal(found.length, 2); assert.equal(found[0].score, 1); assert.equal(found[0].life, "1861-1927"); assert.ok(found[1].score < 0.9);
+  },
   "Orte: richtige Wahl unter Gleichnamigen, Stationen aus Lebenslauf und Briefen"() {
     const place = (preferredName, lon, lat) => ({ preferredName, type: ["PlaceOrGeographicName", "TerritorialCorporateBodyOrAdministrativeUnit"], geo: { lon, lat } });
     assert.equal(places.choosePlace("Naumburg (Saale)", [place("Naumburg (Kassel)", 9, 51), place("Naumburg (Saale)", 11.8, 51.1)]).geo.lon, 11.8);

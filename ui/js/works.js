@@ -39,9 +39,30 @@ export function parseAuthorities(xml, author) {
   }).filter((c) => c.gnd).sort((a, b) => b.score - a.score).slice(0, 10);
 }
 
+/** Personen aus dem GND-Dienst des hbz. Findet auch, was die Normdatensuche der DNB auslässt. */
+export function parseLobidPersons(d, author) {
+  const year = (v) => (/\d{4}/.exec([].concat(v || "")[0] || "") || [""])[0];
+  return [].concat(d?.member || []).filter((m) => m.gndIdentifier && !(m.type || []).includes("UndifferentiatedPerson")).map((m) => {
+    const born = year(m.dateOfBirth), died = year(m.dateOfDeath), variants = [].concat(m.variantName || []), life = born || died ? born + "-" + died : [].concat(m.periodOfActivity || [])[0] || "";
+    let score = Math.max(nameSimilarity(m.preferredName, author.name), ...variants.map((v) => nameSimilarity(v, author.name)));
+    if (author.birthYear && born === String(author.birthYear)) score = Math.min(1, score + 0.18);
+    return { gnd: m.gndIdentifier, name: m.preferredName, life, about: [...[].concat(m.professionOrOccupation || []).slice(0, 3).map((p) => p.label), ...[].concat(m.biographicalOrHistoricalInformation || []).slice(0, 1)].filter(Boolean).join(", "), variants: variants.slice(0, 6), score };
+  });
+}
+
 /** Namensgleiche trennen: erst die Person in der GND bestimmen, dann ihre Werke holen. */
-export const findAuthors = async (author, options) =>
-  parseAuthorities(await vaultFetch(sru("authorities", 'PER="' + author.name.replace(/"/g, "") + '" and BBG=Tp*', 20), options), author);
+export async function findAuthors(author, options) {
+  const name = author.name.replace(/["\\]/g, " "), errors = [], quiet = (p) => p.catch((e) => { errors.push(e); return []; });
+  const [hbz, dnb] = await Promise.all([
+    quiet(vaultJson("https://lobid.org/gnd/search?q=" + encodeURIComponent(name.replace(/[():/]/g, " ")) + "&filter=type:Person&size=30&format=json", options).then((d) => parseLobidPersons(d, author))),
+    quiet(vaultFetch(sru("authorities", 'PER="' + name + '" and BBG=Tp*', 20), options).then((x) => parseAuthorities(x, author)))
+  ]);
+  if (errors.length === 2) throw errors[0];
+  const seen = new Set();
+  // Bei gleichem Namen zuerst, wer Lebensdaten und Beruf im Datensatz hat.
+  const known = (c) => (/\d{4}/.test(c.life) ? 2 : 0) + (c.about ? 1 : 0);
+  return [...hbz, ...dnb].filter((c) => !seen.has(c.gnd) && seen.add(c.gnd)).sort((a, b) => b.score - a.score || known(b) - known(a)).filter((c, i) => c.score > 0.5 || i < 5).slice(0, 12);
+}
 
 export function dnbWork(r, author) {
   const title = tidy([...r.get("245", "a"), ...r.get("245", "b")].join(". "));
