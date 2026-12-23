@@ -32,12 +32,13 @@ function Get-ThulbPicaPeople {
         foreach ($field in @($Record.SelectNodes("./pica:datafield[@tag='$tag']", $Manager))) {
             $family = @($field.SelectNodes('./pica:subfield[@code="A"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
             $given = @($field.SelectNodes('./pica:subfield[@code="D"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
-            $name = @($family, $given | Where-Object { $_ }) -join ' '
+            $name = @($family, $given | Where-Object { $_ }) -join ', '
             if (-not $name) { $name = @($field.SelectNodes('./pica:subfield[@code="a"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0] }
             if ($name) { $people += $name }
         }
     }
-    return @($people | Select-Object -Unique)
+    # Ein bloßer Nachname wiederholt meist eine Person, die schon vollständig dasteht.
+    return @($people | Where-Object { $short = $_; $short -match ',' -or -not @($people | Where-Object { $_.StartsWith("$short, ") }).Count } | Select-Object -Unique)
 }
 
 function Invoke-ThulbResearchProvider {

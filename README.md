@@ -379,6 +379,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build-zotero-plugin.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\research-classification.tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\project-classification-persistence.tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\vault-extensions.tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\research-pica.tests.ps1
 node .\tests\ui-modules.tests.mjs
 node .\tests\zotero-collection-move.tests.mjs
 ```

@@ -264,7 +264,9 @@ function New-NormalizedResearchResult {
     $Keywords = @($Keywords | ForEach-Object { Repair-ResearchTextEncoding "$_" })
     $Language = Repair-ResearchTextEncoding $Language
     $Doi = Repair-ResearchTextEncoding $Doi
-    $Isbn = @($Isbn | ForEach-Object { Repair-ResearchTextEncoding "$_" })
+    # Kataloge schreiben ins ISBN-Feld auch Einband oder Preis. Nur echte Nummern
+    # zählen, sonst gelten verschiedene Titel als derselbe.
+    $Isbn = @($Isbn | ForEach-Object { if (("$_" -replace '[\s-]', '') -match '(?<![0-9])((?:97[89])?[0-9]{9}[0-9Xx])(?![0-9Xx])') { $matches[1].ToUpperInvariant() } } | Select-Object -Unique)
     $Issn = @($Issn | ForEach-Object { Repair-ResearchTextEncoding "$_" })
     $SourceUrl = Repair-ResearchTextEncoding $SourceUrl
     $FulltextUrl = Repair-ResearchTextEncoding $FulltextUrl
