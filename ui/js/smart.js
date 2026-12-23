@@ -31,10 +31,10 @@ export function indexMaterial(items) {
   return (candidate) => {
     const direct = (candidate.doi && keys.get("doi:" + bareDoi(candidate.doi))) || (candidate.isbn?.length && keys.get("isbn:" + String([].concat(candidate.isbn)[0]).replace(/[^\dX]/gi, ""))) || (candidate.url && keys.get("url:" + candidate.url));
     if (direct) return direct;
-    if (candidate.type === "archive" || candidate.type === "object") return null;
+    if (["archive", "object", "newspaper"].includes(candidate.type)) return null;
     const title = fold(candidate.title);
     if (title.length < 12) return null;
-    const hit = titles.find(([t, item]) => item.type !== "archive" && Math.abs(t.length - title.length) <= 4 && (!item.year || !candidate.year || Math.abs(item.year - candidate.year) <= 1) && similarity(t, title) > 0.95);
+    const hit = titles.find(([t, item]) => item.type !== "archive" && item.type !== "newspaper" && Math.abs(t.length - title.length) <= 4 && (!item.year || !candidate.year || Math.abs(item.year - candidate.year) <= 1) && similarity(t, title) > 0.95);
     return hit ? hit[1] : null;
   };
 }

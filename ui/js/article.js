@@ -4,7 +4,7 @@ import { esc, href } from "./ui.js";
 import { clean, fold } from "./names.js";
 import { formatFull } from "./cite.js";
 import { columns } from "./charts.js";
-import { personKey } from "./people.js";
+import { impossible, personKey } from "./people.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 export function germanDate(value) {
@@ -28,7 +28,7 @@ export function lifeEvents(info) {
 }
 
 /** Liefert { lead, facts, sections, notes } als HTML-Teile. `ctx.link` baut Verweise auf andere Personen. */
-export function buildArticle(p, { material = [], by = [], about = [], works = null, literature = null, link, base = "" } = {}) {
+export function buildArticle(p, { material = [], by = [], about = [], works = null, literature = null, press = null, link, base = "" } = {}) {
   const notes = [], ref = (text, url = "") => { const key = text + url; let i = notes.findIndex((n) => n.key === key); if (i < 0) i = notes.push({ key, text, url }) - 1; return '<sup class="ref"><a href="#beleg-' + (i + 1) + '" data-ref="' + (i + 1) + '">[' + (i + 1) + "]</a></sup>"; };
   const gnd = () => (p.gnd ? ref("Gemeinsame Normdatei, Deutsche Nationalbibliothek, GND " + p.gnd + ", Stand " + new Date(p.at || Date.now()).toLocaleDateString("de-DE") + ".", "https://d-nb.info/gnd/" + p.gnd) : ref("Eigene Angabe im Projekt."));
   const wd = () => ref("Wikidata" + (p.qid ? ", " + p.qid : "") + ".", p.qid ? "https://www.wikidata.org/wiki/" + p.qid : "https://www.wikidata.org/");
@@ -57,7 +57,7 @@ export function buildArticle(p, { material = [], by = [], about = [], works = nu
 
   // Ausbildung, Lehrer, Mitgliedschaften
   const work = rel("work"), orgs = rel("org"), of = (re) => orgs.filter((r) => re.test(r.label)), sentences = [];
-  const named = (r) => link(r) + (/\d{4}/.test(r.label) ? " (" + esc((/\d{4}(?:–\d{4})?/.exec(r.label) || [""])[0]) + ")" : "") + source(r);
+  const named = (r) => link(r) + (/\d{4}/.test(r.label) ? " (" + esc((/\d{4}(?:–\d{4})?/.exec(r.label) || [""])[0]) + ")" : "") + source(r) + (impossible(r, p) ? ' <em class="doubt">(' + esc(impossible(r, p)) + ", vermutlich eine Verwechslung)</em>" : "");
   const school = of(/^Ausbildung/), jobsAt = of(/^(tätig|zugehörig)/), member = of(/^Mitglied/), party = of(/^Partei/), other = orgs.filter((r) => ![...school, ...jobsAt, ...member, ...party].includes(r));
   if (school.length) sentences.push("<p>Ausbildung: " + all(school.map(named)) + ".</p>");
   const teachers = work.filter((r) => /^(Schüler von|promoviert)/.test(r.label)), pupils = work.filter((r) => /^(Lehrer von|betreute)/.test(r.label)), mates = work.filter((r) => ![...teachers, ...pupils].includes(r));
@@ -81,6 +81,13 @@ export function buildArticle(p, { material = [], by = [], about = [], works = nu
     if (partners.length) html += '<div class="table-scroll"><table class="partners"><thead><tr><th>Häufigste Briefpartner</th><th>von</th><th>an</th><th>Zeitraum</th></tr></thead><tbody>' + partners.slice(0, 15).map((r) => "<tr><th scope=\"row\">" + link(r) + "</th><td>" + (r.sent || "") + "</td><td>" + (r.got || "") + "</td><td>" + esc(r.years?.length ? (r.years[0] === r.years[1] ? r.years[0] : r.years.join("–")) : "undatiert") + "</td></tr>").join("") + "</tbody></table></div>" + (partners.length > 15 ? '<p class="soft">Dazu kommen ' + (partners.length - 15) + " weitere Namen im Netz.</p>" : "");
     section("briefe", "Briefwechsel", html);
     if (L.holdings?.length) section("nachlass", "Wo die Handschriften liegen", '<ul class="holdings">' + L.holdings.map((h) => "<li><strong>" + esc(h.institution) + "</strong> <small>" + count(h.n, "Stück", "Stücke") + "</small><br>" + h.names.map(([n, u]) => (href(u) ? '<a target="_blank" rel="noreferrer" href="' + href(u.replace(/^http:/, "https:")) + '">' + esc(n) + "</a>" : esc(n))).join("; ") + "</li>").join("") + "</ul>");
+  }
+
+  // Presse
+  if (press?.total) {
+    const years = press.years.filter(([, n]) => n), from = years[0]?.[0], to = years[years.length - 1]?.[0], step = to - from > 60 ? 5 : 1, groups = []; if (years.length) for (let y = Math.floor(from / step) * step; y <= to; y += step) groups.push(y);
+    const top = years.length ? years.reduce((a, b) => (b[1] > a[1] ? b : a)) : null;
+    section("presse", "In der Presse", "<p>Im Deutschen Zeitungsportal steht „" + esc(press.phrase) + "“ auf " + press.total.toLocaleString("de-DE") + " Zeitungsseiten" + (top ? ", am häufigsten " + top[0] : "") + "." + ref("Deutsches Zeitungsportal, Volltextsuche nach „" + press.phrase + "“. Texterkennung und Bestand sind lückenhaft, Namensgleiche sind nicht ausgeschlossen.", "https://www.deutsche-digitale-bibliothek.de/newspaper") + "</p>" + (groups.length > 2 ? '<figure class="chart"><figcaption><h3>Zeitungsseiten je ' + (step === 1 ? "Jahr" : step + " Jahre") + "</h3></figcaption>" + columns(groups.map(String), [{ name: "Seiten", cls: "c-main", values: groups.map((g) => years.filter(([y]) => y >= g && y < g + step).reduce((s, [, n]) => s + n, 0)) }], { height: 150, key: "presse" + step }) + "</figure>" : "") + '<p><button type="button" class="btn plain" data-press>Zeitungsseiten lesen</button></p>');
   }
 
   // Werke, Literatur und Projektbezug

@@ -176,7 +176,7 @@ export function dedupe(works) {
   return [...groups.values()].flat().map((g) => merge(g.items)).sort((a, b) => (a.year || 9999) - (b.year || 9999) || a.title.localeCompare(b.title, "de"));
 }
 
-export const typeNames = { book: "Buch", article: "Aufsatz", collection: "Beitrag", thesis: "Hochschulschrift", journal: "Periodikum", web: "Webseite", archive: "Archivale", object: "Objekt" };
+export const typeNames = { book: "Buch", article: "Aufsatz", newspaper: "Zeitung", collection: "Beitrag", thesis: "Hochschulschrift", journal: "Periodikum", web: "Webseite", archive: "Archivale", object: "Objekt" };
 
 export function worksCsv(works) {
   const cell = (v) => { const s = String(v ?? ""); const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s; return /[";\n\r]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe; };

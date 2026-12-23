@@ -86,7 +86,7 @@ export function mergePeople(theirs, mine) {
   const removed = [...new Set([...(theirs.removed || []), ...(mine.removed || [])])].filter((id) => !(mine.people || []).some((p) => p.id === id)).slice(-200);
   const people = new Map((theirs.people || []).map((p) => [p.id, p]));
   for (const p of mine.people || []) { const other = people.get(p.id); if (!other || (p.changedAt || "") >= (other.changedAt || "")) people.set(p.id, p); }
-  return { people: [...people.values()].filter((p) => !removed.includes(p.id)), removed };
+  return { people: [...people.values()].filter((p) => !removed.includes(p.id)), removed, places: { ...(theirs.places || {}), ...(mine.places || {}) } };
 }
 
 const zoteroCache = new Map();

@@ -8,9 +8,10 @@ import { dedupe, findAuthors, typeNames, workSources, worksCsv } from "./works.j
 import { collectJournal, journalFromFiles, knownJournals, natural, readJournalInput, register, searchThulbJournals } from "./journals.js";
 import { indexMaterial, searchSuggestions } from "./smart.js";
 import { evidence, newItem, openItem, originLine, take } from "./material.js";
+import { pressView } from "./press.js";
 import { catalogs as moreCatalogs, elsewhere, groups, plainQuery, searchCatalogs } from "./catalogs.js";
 
-export const modes = { literatur: "Literatur", personen: "Person in Archiven", werke: "Werke einer Person", zeitschriften: "Zeitschriften" };
+export const modes = { literatur: "Literatur", personen: "Person in Archiven", zeitungen: "Zeitungen", werke: "Werke einer Person", zeitschriften: "Zeitschriften" };
 // Suchstände überleben den Wechsel zwischen den Reitern.
 const memory = new Map();
 const remember = (projectId, mode, start) => { const key = (projectId || "-") + mode; if (!memory.has(key)) memory.set(key, start()); return memory.get(key); };
@@ -20,7 +21,7 @@ export function researchView(root, projectId, mode = "literatur", preset = "") {
   root.innerHTML = '<nav class="mode-tabs" aria-label="Art der Suche">' + Object.entries(modes).map(([k, v]) => '<a href="' + base + (k === "literatur" ? "" : "/" + k) + '"' + (k === mode ? ' aria-current="page"' : "") + ">" + v + "</a>").join("") + '</nav><div class="mode"></div>';
   const context = { projectId, project: projectById(projectId), known: () => null, redraw: () => {} };
   const refresh = async () => { context.known = indexMaterial(await loadMaterial(projectId)); context.redraw(); };
-  ({ literatur: literature, personen: persons, werke: works, zeitschriften: journals })[mode]($(".mode", root), context, preset);
+  ({ literatur: literature, personen: persons, zeitungen: pressView, werke: works, zeitschriften: journals })[mode]($(".mode", root), context, preset);
   refresh().catch(fail);
   return { reload: () => refresh().catch(fail) };
 }

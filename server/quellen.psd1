@@ -48,5 +48,17 @@
         @{ host = 'digi.bib.uni-mannheim.de'; path = '^/$'; cacheDays = 7 }
         @{ host = 'api.digitale-sammlungen.de'; path = '^/iiif/services/search/v1/[a-z0-9]+$'; cacheDays = 7 }
         @{ host = 'www.digitale-sammlungen.de'; path = '^/api/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.deutsche-digitale-bibliothek.de'; path = '^/2/search/index/newspaper-issues/select$'; cacheDays = 7 }
+        @{ host = 'st.museum-digital.de'; path = '^/json/objects$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'global.museum-digital.org'; path = '^/json/objects$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'data.slub-dresden.de'; path = '^/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'www.sudoc.abes.fr'; path = '^/cbs/sru/$'; cacheDays = 7 }
+        @{ host = 'jsru.kb.nl'; path = '^/sru/sru$'; cacheDays = 7 }
+        @{ host = 'data.bn.org.pl'; path = '^/api/bibs\.json$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.nb.no'; path = '^/catalog/v1/items$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'libris.kb.se'; path = '^/xsearch$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.lib.harvard.edu'; path = '^/v2/items\.json$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'zenon.dainst.org'; path = '^/api/v1/search$'; cacheDays = 7; accept = 'application/json' }
+        @{ host = 'api.openaire.eu'; path = '^/search/publications$'; cacheDays = 7; accept = 'application/json' }
     )
 }

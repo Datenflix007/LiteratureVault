@@ -36,11 +36,11 @@ export function buildGraph(people, material, { show = kinds, min = 1 } = {}) {
   const nodes = new Map(), edges = new Map(), alias = new Map();
   const keyOf = (p) => { const byName = "n" + fold(p.name).replace(/ /g, "-"), k = p.gnd ? "g" + p.gnd : byName; return nodes.has(k) ? k : alias.get(byName) || alias.get(k) || k; };
   const node = (p, extra = {}) => { const k = keyOf(p); if (!nodes.has(k)) { nodes.set(k, { id: k, name: p.name, gnd: p.gnd || "", qid: p.qid || "", degree: 0, ...extra }); alias.set("n" + fold(p.name).replace(/ /g, "-"), k); } return nodes.get(k); };
-  const link = (a, b, kind, label, weight = 1, source = "") => {
+  const link = (a, b, kind, label, weight = 1, source = "", byYear = null) => {
     if (a === b) return;
     const [x, y] = a.id < b.id ? [a, b] : [b, a], k = x.id + "|" + y.id + "|" + kind, e = edges.get(k);
-    if (!e) edges.set(k, { a: x.id, b: y.id, kind, labels: [label], weight, source });
-    else { if (!e.labels.includes(label)) e.labels.push(label); e.weight = Math.max(e.weight, weight); }
+    if (!e) edges.set(k, { a: x.id, b: y.id, kind, labels: [label], weight, source, byYear });
+    else { if (!e.labels.includes(label)) e.labels.push(label); e.weight = Math.max(e.weight, weight); if (byYear) e.byYear = { ...byYear, ...e.byYear }; }
   };
   for (const p of people) node(p, { person: p, core: true, org: p.kind === "org" });
   for (const p of people) {
@@ -48,15 +48,15 @@ export function buildGraph(people, material, { show = kinds, min = 1 } = {}) {
     for (const r of p.relations || []) {
       if (!show[r.kind] || (r.kind === "letters" && r.count < min && !people.some((q) => personKey(q) === personKey(r) || fold(q.name) === fold(r.name)))) continue;
       const label = r.kind === "letters" ? r.count + (r.count === 1 ? " Brief" : " Briefe") + (r.years?.length ? ", " + (r.years[0] === r.years[1] ? r.years[0] : r.years.join("–")) : "") : r.label;
-      link(me, node(r, { org: r.kind === "org" }), r.kind, label, r.count || 1, r.source);
+      link(me, node(r, { org: r.kind === "org" }), r.kind, label, r.count || 1, r.source, r.byYear && Object.keys(r.byYear).length ? r.byYear : null);
     }
   }
   if (show.title) {
     const cores = [...nodes.values()].filter((n) => n.person);
-    for (const n of cores) for (const i of titlesAbout(n.person, material)) for (const a of (i.authors || []).slice(0, 4)) { const name = plainName(a); if (name.includes(" ")) link(node({ name }), n, "title", "schrieb über: " + i.title, 1, "Projekt"); }
+    for (const n of cores) for (const i of titlesAbout(n.person, material)) for (const a of (i.authors || []).slice(0, 4)) { const name = plainName(a); if (name.includes(" ")) link(node({ name }), n, "title", "schrieb über: " + i.title, 1, "Projekt", i.year ? { [i.year]: 1 } : null); }
     for (const i of material.filter((m) => m.status !== "verworfen")) {
       const names = [...new Set((i.authors || []).map(plainName).filter((n) => n.includes(" ")))].slice(0, 5);
-      for (let x = 0; x < names.length; x += 1) for (let y = x + 1; y < names.length; y += 1) { const a = keyOf({ name: names[x] }), b = keyOf({ name: names[y] }); if (nodes.has(a) || nodes.has(b)) link(node({ name: names[x] }), node({ name: names[y] }), "title", "gemeinsam: " + i.title, 1, "Projekt"); }
+      for (let x = 0; x < names.length; x += 1) for (let y = x + 1; y < names.length; y += 1) { const a = keyOf({ name: names[x] }), b = keyOf({ name: names[y] }); if (nodes.has(a) || nodes.has(b)) link(node({ name: names[x] }), node({ name: names[y] }), "title", "gemeinsam: " + i.title, 1, "Projekt", i.year ? { [i.year]: 1 } : null); }
     }
   }
   let list = [...edges.values()];
@@ -94,6 +94,19 @@ export function layout(graph, { rounds = 320, fixed = new Map() } = {}) {
   return graph;
 }
 
+/** Bestand eine Verbindung in diesem Jahr? true, false oder null, wenn die Quelle kein Datum nennt. */
+export function activeIn(edge, year) {
+  if (edge.byYear) return [year - 1, year, year + 1].some((y) => edge.byYear[y]);
+  const spans = edge.labels.map((l) => /(\d{4})?(–)?(\d{4})?$/.exec(l)).filter((m) => m && (m[1] || m[3]));
+  if (!spans.length) return null;
+  return spans.some((m) => { const from = Number(m[1]) || 0, to = m[2] ? Number(m[3]) || 9999 : edge.kind === "letters" ? from : 9999; return year >= from && year <= to; });
+}
+/** Zeitraum aller datierten Verbindungen. */
+export function yearSpan(graph) {
+  const ys = graph.edges.flatMap((e) => (e.byYear ? Object.keys(e.byYear).map(Number) : e.labels.flatMap((l) => (l.match(/\b1\d{3}\b|\b20\d\d\b/g) || []).map(Number)))).filter((y) => y > 1000);
+  return ys.length > 1 && Math.max(...ys) > Math.min(...ys) ? [Math.min(...ys), Math.max(...ys)] : null;
+}
+
 /** Kürzeste Verbindung zweier Knoten als Folge von Kanten. */
 export function path(graph, from, to) {
   const back = new Map([[from, null]]), queue = [from];
@@ -110,10 +123,12 @@ const radius = (v) => (v.core ? 17 : 5 + Math.min(7, Math.sqrt(v.degree) * 1.6))
 const initials = (name) => { const { firstName, lastName } = splitName(name); return (firstName[0] || "") + (lastName.replace(/^((von|van|de|der|den|zu) )+/i, "")[0] || ""); };
 const mid = (v) => { const p = v.person; return p?.image?.thumb; };
 
-export function drawGraph(graph, { selected = "", trail = null } = {}) {
+export function drawGraph(graph, { selected = "", trail = null, year = 0 } = {}) {
   const at = new Map(graph.nodes.map((v) => [v.id, v])), near = new Set(), on = trail && new Set(trail);
   if (selected) graph.edges.forEach((e) => { if (e.a === selected) near.add(e.b); if (e.b === selected) near.add(e.a); });
-  const dim = (id) => (trail ? !trail.some((e) => e.a === id || e.b === id) : selected && id !== selected && !near.has(id));
+  const state = new Map(year ? graph.edges.map((e) => [e, activeIn(e, year)]) : []), lit = new Set(); state.forEach((v, e) => { if (v) { lit.add(e.a); lit.add(e.b); } });
+  const lives = (v) => { const p = v.person, y = (d) => Number((/\d{4}/.exec(d || "") || [])[0]) || 0; return !p || ((!y(p.born?.date) || y(p.born?.date) <= year) && (!y(p.died?.date) || y(p.died?.date) >= year)); };
+  const dim = (id) => (year && !(lit.has(id) || (at.get(id).core && lives(at.get(id))))) || base(id), base = (id) => (trail ? !trail.some((e) => e.a === id || e.b === id) : selected && id !== selected && !near.has(id));
   const xs = graph.nodes.map((v) => v.x), ys = graph.nodes.map((v) => v.y), pad = 90;
   // Kleine Netze nicht aufblasen, sonst wird die Schrift riesig.
   const span = [Math.max(680, Math.max(...xs) - Math.min(...xs) + 2 * pad), Math.max(480, Math.max(...ys) - Math.min(...ys) + 2 * pad)];
@@ -122,9 +137,9 @@ export function drawGraph(graph, { selected = "", trail = null } = {}) {
   const lines = graph.edges.map((e, i) => {
     const a = at.get(e.a), b = at.get(e.b), k = e.a + e.b, n = several.get(k) || 0; several.set(k, n + 1);
     const bend = n ? (n % 2 ? 1 : -1) * 16 * Math.ceil(n / 2) : 0, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const off = on ? !on.has(e) : selected && e.a !== selected && e.b !== selected;
+    const now = state.get(e), off = (year && now === false) || (on ? !on.has(e) : selected && e.a !== selected && e.b !== selected);
     const geometry = "M" + a.x.toFixed(1) + " " + a.y.toFixed(1) + (bend ? "Q" + (mx - ((b.y - a.y) / d) * bend * 2).toFixed(1) + " " + (my + ((b.x - a.x) / d) * bend * 2).toFixed(1) + " " : "L") + b.x.toFixed(1) + " " + b.y.toFixed(1);
-    return '<g class="edge k-' + e.kind + (off ? " off" : "") + '" data-e="' + i + '"><path d="' + geometry + '" style="stroke-width:' + (e.kind === "letters" ? Math.min(5.5, 1 + Math.sqrt(e.weight) * 0.6) : e.kind === "family" ? 2.4 : 1.7).toFixed(1) + '"/><path class="grab" d="' + geometry + '"/></g>';
+    return '<g class="edge k-' + e.kind + (off ? " off" : "") + (year && now === null ? " vague" : "") + '" data-e="' + i + '"><path d="' + geometry + '" style="stroke-width:' + (e.kind === "letters" ? Math.min(5.5, 1 + Math.sqrt(e.weight) * 0.6) : e.kind === "family" ? 2.4 : 1.7).toFixed(1) + '"/><path class="grab" d="' + geometry + '"/></g>';
   }).join("");
   // Namen: wichtige zuerst, an die erste freie Stelle; was nicht passt, zeigt der Mauszeiger.
   const taken = graph.nodes.map((v) => { const r = radius(v) + 1; return [v.x - r, v.y - r, v.x + r, v.y + r]; }), labels = new Map();

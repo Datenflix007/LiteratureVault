@@ -2,6 +2,7 @@
 // Server statt über einen eigenen Cloudflare-Proxy.
 import { vaultFetch, vaultJson } from "./net.js";
 import { clean, describePerson, fold, fullName, surnames } from "./names.js";
+import { pressItem, searchPress } from "./press.js";
 import { kalliopeUrl, parseKalliope } from "./people.js";
 import { MANIFEST_URL, COLLECTIONS, catalogUrl, parseManifest, parseRoll, rollUrl, searchFrames, selectRolls } from "./nsdap.js";
 
@@ -288,11 +289,32 @@ const wikisource = {
   }
 };
 
+/* Zeitungsseiten, auf denen der volle Name steht. */
+export function pressHits(pages, person, query) {
+  const born = Number(person.birthYear) || 0;
+  return pages.map((x) => ({ ...pressItem(x, query), person: fullName(person), pro: [], contra: born && x.year && x.year < born + 12 ? ["Erschienen " + x.year + ", die gesuchte Person wurde " + born + " geboren"] : [] }));
+}
+const newspapers = {
+  id: "zeitungen", name: "Deutsches Zeitungsportal", about: "Historische Zeitungen im Volltext", link: (p) => "https://www.deutsche-digitale-bibliothek.de/search/newspaper?query=" + encodeURIComponent('"' + fullName(p) + '"'),
+  async search(person, options) { const q = '"' + (clean(person.firstName) ? fullName(person) : surnames(person)[0]) + '"', d = await searchPress(q, { rows: 25, signal: options?.signal }); return { total: d.total, hits: pressHits(d.pages, person, q), notice: d.total > 25 ? "Mehr davon, mit Verlauf und Ortsfilter, unter Recherche, Zeitungen." : "" }; }
+};
+
+export function parseMuseum(data, person, source, host, now = new Date()) {
+  return (Array.isArray(data) ? data : []).map((o) => find(source, person, now, { id: host.split(".")[0] + o.objekt_id, type: "object", title: clean(String(o.objekt_name || "").replace(/<[^>]+>/g, "")), institution: clean(o.institution_name), reference: clean(o.objekt_inventarnr), url: "https://" + host + "/object/" + o.objekt_id }));
+}
+const museum = {
+  id: "museumdigital", name: "museum-digital", about: "Objekte aus Museen, Schwerpunkt Sachsen-Anhalt", link: (p) => "https://global.museum-digital.org/objects?s=" + encodeURIComponent(fullName(p)),
+  async search(person, options) {
+    const hosts = ["st.museum-digital.de", "global.museum-digital.org"], parts = await Promise.all(hosts.map(async (h) => { const d = await vaultJson("https://" + h + "/json/objects?s=" + encodeURIComponent('"' + fullName(person) + '"'), options); return [Number(d?.[0]?.total) || 0, parseMuseum(d, person, this, h)]; })), seen = new Set();
+    const hits = parts.flatMap((p) => p[1]).filter((h) => { const k = h.title + h.archive.reference; return !seen.has(k) && seen.add(k); }); return { total: Math.max(hits.length, parts[1][0]), hits };
+  }
+};
+
 export const archiveSources = [
   ddb("archivportal", "Archivportal-D", "Landes-, Staats-, Kommunalarchive, Bundesarchiv", "sector_fct:sec_01", "https://www.archivportal-d.de/objekte?query="),
-  kalliope, a3340, germaniaSacra, factgrid, ehri, wikidata, wikisource,
+  kalliope, newspapers, a3340, germaniaSacra, factgrid, ehri, wikidata, wikisource,
   ddb("ddb", "Deutsche Digitale Bibliothek", "Bibliotheken, Museen, Mediatheken", "-sector_fct:sec_01", "https://www.deutsche-digitale-bibliothek.de/searchresults?query="),
-  europeana, nara
+  museum, europeana, nara
 ];
 
 const e = encodeURIComponent;
@@ -315,6 +337,10 @@ export const linkedArchives = [
   { id: "saebi", name: "Sächsische Biografie", about: "Personen der sächsischen Geschichte, auch Naumburg-Zeitz", link: () => "https://saebi.isgv.de/" },
   { id: "halensis", name: "Catalogus Professorum Halensis", about: "Lehrende in Halle und Wittenberg", link: () => "https://www.catalogus-professorum-halensis.de/" },
   { id: "lagis", name: "LAGIS Hessen", about: "Hessische Biografie", link: () => "https://www.lagis-hessen.de/" },
+  { id: "hls", name: "Historisches Lexikon der Schweiz", about: "Personen und Familien", link: (p) => "https://hls-dhs-dss.ch/de/search/?text=" + e(fullName(p)), filled: true },
+  { id: "cerl", name: "CERL Thesaurus", about: "Drucker, Verleger und Besitzer vor 1850", link: (p) => "https://data.cerl.org/thesaurus/_search?query=" + e(fullName(p)), filled: true },
+  { id: "inschriften", name: "Deutsche Inschriften Online", about: "Grabmäler, Glocken und Bauinschriften bis 1650, auch Naumburg", link: () => "https://www.inschriften.net/" },
+  { id: "hsp", name: "Handschriftenportal", about: "Mittelalterliche Handschriften, Schreiber und Vorbesitzer", link: (p) => "https://handschriftenportal.de/search?q=" + e(fullName(p)), filled: true },
   { group: "Archive in der Region", id: "lasa", name: "Landesarchiv Sachsen-Anhalt", about: "Merseburg, Magdeburg, Wernigerode, Dessau", link: () => "https://recherche.landesarchiv.sachsen-anhalt.de/" },
   { id: "archthueringen", name: "Archivportal Thüringen", about: "Staats-, Kommunal- und Kirchenarchive", link: () => "https://www.archive-in-thueringen.de/" },
   { id: "sachsen", name: "Sächsisches Staatsarchiv", about: "Dresden, Leipzig, Chemnitz", link: () => "https://www.archiv.sachsen.de/" },
@@ -324,7 +350,6 @@ export const linkedArchives = [
   { id: "archion", name: "Archion", about: "Evangelische Kirchenbücher, kostenpflichtig", link: () => "https://www.archion.de/" },
   { id: "matricula", name: "Matricula", about: "Katholische Kirchenbücher", link: () => "https://data.matricula-online.eu/" },
   { id: "gedbas", name: "GEDBAS", about: "Stammbäume anderer Forschender", link: () => "https://gedbas.genealogy.net/" },
-  { id: "zeitungsportal", name: "Deutsches Zeitungsportal", about: "Historische Zeitungen im Volltext", link: (p) => "https://www.deutsche-digitale-bibliothek.de/search/newspaper?query=" + e('"' + fullName(p) + '"'), filled: true },
   { id: "anno", name: "ANNO", about: "Zeitungen der Österreichischen Nationalbibliothek", link: (p) => "https://anno.onb.ac.at/anno-suche#searchMode=simple&query=" + e('"' + fullName(p) + '"'), filled: true }
 ];
 

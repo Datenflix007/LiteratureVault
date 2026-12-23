@@ -1110,7 +1110,7 @@ function Queue-ResearchResultForZotero {
 
 function Get-ZoteroItemTypeForResearchResult {
     param($Result)
-    $allowed = @('journalArticle', 'book', 'bookSection', 'thesis', 'report', 'webpage', 'document')
+    $allowed = @('journalArticle', 'newspaperArticle', 'book', 'bookSection', 'thesis', 'report', 'webpage', 'document')
     $provided = "$(Get-BodyValue $Result 'itemType')".Trim()
     if ($provided -in $allowed) { return $provided }
     $publicationType = "$(Get-BodyValue $Result 'publicationType')".ToLowerInvariant()

@@ -35,6 +35,7 @@ export function parseEntityFacts(d) {
   const links = list(d.sameAs).map((s) => ({ name: s.collection?.name || "", url: s["@id"] })).filter((s) => s.name && /^https?:/.test(s.url));
   return {
     gnd: gndOf(d["@id"]), name: clean(d.preferredName), kind: d["@type"] === "person" || !d["@type"] ? "person" : "org",
+    placeIds: Object.fromEntries([d.placeOfBirth, d.placeOfDeath, d.placeOfActivity].flatMap(list).map((x) => [clean(x.preferredName), gndOf(x["@id"])]).filter(([n, g]) => n && g)),
     born: { date: isoDate(d.dateOfBirth), place: label(d.placeOfBirth)[0] || "" }, died: { date: isoDate(d.dateOfDeath), place: label(d.placeOfDeath)[0] || "" },
     gender: /female/.test(d.gender?.["@id"]) ? "w" : /male/.test(d.gender?.["@id"]) ? "m" : "", jobs: label(d.professionOrOccupation), places: label(d.placeOfActivity), degree: label(d.academicDegree), variants: label(d.variantName),
     info: list(d.biographicalOrHistoricalInformation).map(clean).filter(Boolean),
@@ -46,7 +47,7 @@ export function parseEntityFacts(d) {
 
 /* --- Wikidata ------------------------------------------------------------- */
 const WD = { P22: ["family", "Vater"], P25: ["family", "Mutter"], P26: ["family", "Ehe"], P40: ["family", "Kind"], P3373: ["family", "Geschwister"], P1038: ["family", "verwandt"], P1066: ["work", "Schüler von"], P802: ["work", "Lehrer von"], P737: ["work", "beeinflusst von"], P1327: ["work", "Zusammenarbeit"], P184: ["work", "promoviert bei"], P185: ["work", "betreute Promotion"], P69: ["org", "Ausbildung"], P108: ["org", "tätig bei"], P463: ["org", "Mitglied"], P102: ["org", "Partei"], P1416: ["org", "zugehörig"] };
-export const relationQuery = (gnd) => 'SELECT ?prop ?o ?oLabel ?g ?from ?to WHERE { ?p wdt:P227 "' + gnd + '". VALUES ?prop { ' + Object.keys(WD).map((k) => "wd:" + k).join(" ") + " } ?prop wikibase:claim ?claim; wikibase:statementProperty ?ps. ?p ?claim ?s. ?s ?ps ?o. OPTIONAL { ?s pq:P580 ?from } OPTIONAL { ?s pq:P582 ?to } OPTIONAL { ?o wdt:P227 ?g } SERVICE wikibase:label { bd:serviceParam wikibase:language \"de,en,mul\". } } LIMIT 300";
+export const relationQuery = (gnd) => 'SELECT ?prop ?o ?oLabel ?g ?from ?to ?ob ?od WHERE { ?p wdt:P227 "' + gnd + '". VALUES ?prop { ' + Object.keys(WD).map((k) => "wd:" + k).join(" ") + " } ?prop wikibase:claim ?claim; wikibase:statementProperty ?ps. ?p ?claim ?s. ?s ?ps ?o. OPTIONAL { ?s pq:P580 ?from } OPTIONAL { ?s pq:P582 ?to } OPTIONAL { ?o wdt:P227 ?g } OPTIONAL { ?o wdt:P569 ?ob } OPTIONAL { ?o wdt:P570 ?od } SERVICE wikibase:label { bd:serviceParam wikibase:language \"de,en,mul\". } } LIMIT 300";
 export function parseWikidataRelations(d) {
   const seen = new Set();
   return list(d.results?.bindings).flatMap((b) => {
@@ -54,7 +55,7 @@ export function parseWikidataRelations(d) {
     if (!kind || !name || /^Q\d+$/.test(name) || seen.has(kind + qid + label)) return [];
     seen.add(kind + qid + label);
     const y = (v) => (/^-?(\d{4})/.exec(v?.value || "") || [])[1] || "", span = [y(b.from), y(b.to)];
-    return [{ name, qid, gnd: b.g?.value || "", kind, label: label + (span[0] || span[1] ? " " + (span[0] === span[1] ? span[0] : span.join("–")) : ""), source: "Wikidata" }];
+    return [{ name, qid, gnd: b.g?.value || "", kind, label: label + (span[0] || span[1] ? " " + (span[0] === span[1] ? span[0] : span.join("–")) : ""), source: "Wikidata", ...(y(b.ob) || y(b.od) ? { lived: [Number(y(b.ob)) || 0, Number(y(b.od)) || 0] } : {}) }];
   });
 }
 
@@ -82,6 +83,13 @@ export function parseCorresp(d) {
   }) };
 }
 
+/** Lebte jemand schon nicht mehr oder noch nicht, als er Lehrer oder Kollege gewesen sein soll? */
+export function impossible(r, p) {
+  const born = Number((/\d{4}/.exec(p.born?.date || "") || [])[0]) || 0, died = Number((/\d{4}/.exec(p.died?.date || "") || [])[0]) || 0, [b, d] = r.lived || [0, 0];
+  if (r.kind !== "work") return "";
+  return born && d && d < born ? "starb " + d + ", vor der Geburt von " + p.name : died && b && b > died ? "geboren " + b + ", nach dem Tod von " + p.name : "";
+}
+
 /** Briefe zu Beziehungen zusammenfassen: je Gegenüber Anzahl, Richtung und Zeitraum. */
 export function letterRelations(letters, self, source) {
   const map = new Map();
@@ -89,14 +97,28 @@ export function letterRelations(letters, self, source) {
     const mine = l.people.find((p) => p.gnd === self); if (!mine) continue;
     const from = mine.role === "aut";
     // Beteiligte ohne klare Rolle (erwähnte Personen) sind keine Briefpartner.
-    for (const p of l.people.filter((x) => x !== mine && x.name && x.gnd !== self && x.role === (from ? "rcp" : "aut"))) {
-      const key = personKey(p), r = map.get(key) || { name: p.name, gnd: p.gnd, kind: "letters", label: "Briefe", source, count: 0, sent: 0, got: 0, years: [] };
+    for (const p of l.people.filter((x) => x !== mine && x.name && !/^(unbekannt|unbekannter?|anonym)\b/i.test(x.name) && x.gnd !== self && x.role === (from ? "rcp" : "aut"))) {
+      const key = personKey(p), r = map.get(key) || { name: p.name, gnd: p.gnd, kind: "letters", label: "Briefe", source, count: 0, sent: 0, got: 0, years: [], byYear: {} };
       r.count += 1; r[from ? "sent" : "got"] += 1;
+      if (l.year) r.byYear[l.year] = (r.byYear[l.year] || 0) + 1;
       if (l.year) r.years = r.years.length ? [Math.min(r.years[0], l.year), Math.max(r.years[1], l.year)] : [l.year, l.year];
       map.set(key, r);
     }
   }
   return [...map.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Schreiborte: wo eine Person ihre datierten Briefe aufgegeben hat, je Jahr und Ort. */
+export function letterPlaces(letters, self) {
+  const map = new Map();
+  for (const l of letters) {
+    // Kalliope kennzeichnet erschlossene und unbekannte Orte: „[Weimar]“, „o. O.“, „S.l.“
+    const place = clean(String(l.place || "").replace(/[[\]?]/g, "")), mine = l.people.find((p) => p.gnd === self);
+    if (!l.year || mine?.role !== "aut" || !/^\p{Lu}[\p{L}]{2,}/u.test(place) || /^(ohne|unbekannt|ort )/i.test(place)) continue;
+    const key = l.year + "|" + fold(place), e = map.get(key) || { year: l.year, place, n: 0, to: [] };
+    e.n += 1; l.people.filter((p) => p !== mine && p.role === "rcp").forEach((p) => { if (!e.to.includes(p.name)) e.to.push(p.name); }); map.set(key, e);
+  }
+  return [...map.values()].sort((a, b) => a.year - b.year);
 }
 
 const tally = (values) => { const m = new Map(); values.filter(Boolean).forEach((v) => m.set(v, (m.get(v) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
@@ -107,9 +129,9 @@ export function mergeRelations(all) {
   for (const r of all) {
     const same = out.find((o) => o.kind === r.kind && (r.gnd && o.gnd ? r.gnd === o.gnd : fold(o.name) === fold(r.name)) && (r.kind !== "org" || o.label.split(" ")[0] === r.label.split(" ")[0] || o.label === "Institution" || r.label === "Institution"));
     if (!same) { out.push({ ...r }); continue; }
-    if (r.kind === "letters") { same.count += r.count; same.sent += r.sent; same.got += r.got; const y = [...same.years, ...r.years]; same.years = y.length ? [Math.min(...y), Math.max(...y)] : []; }
+    if (r.kind === "letters") { same.byYear = { ...same.byYear }; Object.entries(r.byYear || {}).forEach(([y, n]) => { same.byYear[y] = (same.byYear[y] || 0) + n; }); same.count += r.count; same.sent += r.sent; same.got += r.got; const y = [...same.years, ...r.years]; same.years = y.length ? [Math.min(...y), Math.max(...y)] : []; }
     if (/^(Familie|Institution|Zusammenarbeit)$/.test(same.label) || (/\d/.test(r.label) && !/\d/.test(same.label))) same.label = r.label;
-    same.gnd ||= r.gnd; same.qid ||= r.qid;
+    same.gnd ||= r.gnd; same.qid ||= r.qid; if (r.lived) same.lived ||= r.lived;
     if (!same.source.includes(r.source)) same.source += ", " + r.source;
   }
   return out;
@@ -136,7 +158,7 @@ export async function fetchPerson(gnd, { progress = () => {}, signal } = {}) {
   kalliope.forEach((l) => { const k = l.institution; const h = holdings.get(k) || { institution: k, n: 0, names: new Map() }; h.n += 1; if (l.holding) h.names.set(l.holding, l.holdingUrl); holdings.set(k, h); });
   return {
     ...base, relations: mergeRelations([...base.relations, ...(wikidata || []), ...letterRelations(kalliope, gnd, "Kalliope"), ...letterRelations(digital, gnd, "correspSearch")]),
-    letters: { sent: sent?.total || 0, got: got?.total || 0, read: kalliope.length, edited: edited?.total || 0, editedRead: digital.length, years, holdings: [...holdings.values()].filter((h) => h.institution).sort((a, b) => b.n - a.n).slice(0, 12).map((h) => ({ institution: h.institution, n: h.n, names: [...h.names].slice(0, 6) })), editions: tally(digital.map((l) => l.holding)).slice(0, 5) },
+    letters: { sent: sent?.total || 0, got: got?.total || 0, read: kalliope.length, edited: edited?.total || 0, editedRead: digital.length, years, places: letterPlaces([...kalliope, ...digital], gnd), holdings: [...holdings.values()].filter((h) => h.institution).sort((a, b) => b.n - a.n).slice(0, 12).map((h) => ({ institution: h.institution, n: h.n, names: [...h.names].slice(0, 6) })), editions: tally(digital.map((l) => l.holding)).slice(0, 5) },
     issues, at: new Date().toISOString()
   };
 }

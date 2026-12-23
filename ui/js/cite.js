@@ -8,7 +8,7 @@ export const citeDefaults = { citationStyle: "germania", shortTitleMode: "author
 
 const join = (parts, separator = ", ") => parts.map((p) => String(p ?? "").trim()).filter(Boolean).join(separator);
 const year = (value) => (/(?<!\d)(1[0-9]\d{2}|20\d{2})(?!\d)/.exec(value || "") || [])[1] || "";
-const TYPES = { book: "book", bookSection: "collection", encyclopediaArticle: "collection", dictionaryEntry: "collection", conferencePaper: "collection", journalArticle: "article", magazineArticle: "article", newspaperArticle: "article", thesis: "thesis", webpage: "web", blogPost: "web", manuscript: "archive", letter: "archive" };
+const TYPES = { book: "book", bookSection: "collection", encyclopediaArticle: "collection", dictionaryEntry: "collection", conferencePaper: "collection", journalArticle: "article", magazineArticle: "article", newspaperArticle: "newspaper", thesis: "thesis", webpage: "web", blogPost: "web", manuscript: "archive", letter: "archive" };
 
 /** Zotero-Eintrag → Titelaufnahme. Zotero bleibt die maßgebliche Quelle. */
 export function fromZotero({ data, kind }) {
@@ -50,6 +50,13 @@ function archival(ref, settings) {
   return settings.archiveUrls && ref.url ? main + ", online: " + ref.url + (ref.accessed || ref.provenance?.retrievedAt ? " (abgerufen am " + day(ref.accessed || ref.provenance.retrievedAt) + ")" : "") : main;
 }
 
+/** Zeitungsseite: „Hamburger Echo, 07.06.1929, S. 5“, mit Artikelüberschrift, sobald eine eingetragen ist. */
+function newspaper(ref, settings) {
+  const bare = !ref.title || (ref.container && ref.title.startsWith(ref.container)), author = people(ref, settings);
+  const main = (author ? author + ": " : "") + join([bare ? "" : settings.citationStyle === "germania" ? ref.title : "„" + ref.title + "“", (bare ? "" : "in: ") + (ref.container || "[Zeitung fehlt]"), day(ref.date) || ref.year, pagesOf(ref.pages)]);
+  return settings.archiveUrls && ref.url ? main + ", online: " + ref.url + (ref.accessed || ref.provenance?.retrievedAt ? " (abgerufen am " + day(ref.accessed || ref.provenance.retrievedAt) + ")" : "") : main;
+}
+
 function pattern(template, ref, locator) {
   const values = { author: people(ref, {}), title: ref.title, shortTitle: ref.shortTitle, place: ref.place, year: ref.year, publisher: ref.publisher, container: ref.container, volume: ref.volume, pages: ref.pages, url: ref.url, institution: ref.archive?.institution, reference: ref.archive?.reference, locator };
   return template.replace(/\{(\w+)\}/g, (_, key) => values[key] || "").replace(/\s+([,.:;)])/g, "$1").replace(/([,:;])(?=[,.:;])/g, "").replace(/\s+/g, " ").replace(/^[\s,.:;]+/, "").trim();
@@ -60,6 +67,7 @@ export function formatFull(ref, settings = citeDefaults, locator = "") {
   if (!ref) return "";
   if (settings.citationStyle === "manual") return pattern(settings.manualPattern || citeDefaults.manualPattern, ref, locator).replace(/\.$/, "");
   if (ref.type === "archive" || (ref.archive?.reference && ref.type === "object")) return archival(ref, settings);
+  if (ref.type === "newspaper") return newspaper(ref, settings);
   const author = people(ref, settings);
   const lead = author ? author + ": " : "";
   const volume = join([ref.volume, ref.issue && (ref.volume ? "H. " + ref.issue : ref.issue)]);
@@ -96,6 +104,7 @@ export function shortTitle(ref) {
 
 export function formatShort(ref, settings = citeDefaults) {
   if (ref.type === "archive" || (ref.archive?.reference && ref.type === "object")) return join([ref.archive.institution.replace(/^.*\((\w+)\)$/, "$1"), ref.archive.reference]) || ref.title;
+  if (ref.type === "newspaper" && !ref.authors?.length) return join([ref.container || shortTitle(ref), day(ref.date) || ref.year]);
   let last = (ref.authors || []).slice(0, 3).map((n) => flip(n).lastName).join(" / ");
   if (settings.authorCaps) last = last.toLocaleUpperCase("de");
   if (settings.shortTitleMode === "author-year") return join([last || shortTitle(ref), ref.year], " ");
@@ -116,7 +125,7 @@ export function formatNotes(notes, refs, settings = citeDefaults) {
     if (settings.useIbid && previous === ref.id) text = join(["Ebenda", note.locator]);
     else if (settings.firstCitationFull && !cited.has(ref.id)) {
       const full = formatFull(ref, settings, note.locator);
-      text = settings.citationStyle === "manual" ? full : join([full, note.locator && (ref.pages && ["article", "collection"].includes(ref.type) ? "hier " : "") + note.locator]);
+      text = settings.citationStyle === "manual" ? full : join([full, note.locator && (ref.pages && ["article", "collection", "newspaper"].includes(ref.type) ? "hier " : "") + note.locator]);
     } else text = join([formatShort(ref, settings), note.locator]);
     // Nach einer Fußnote mit mehreren Belegen wäre „Ebenda“ mehrdeutig.
     previous = note.suffix ? null : ref.id;
@@ -140,7 +149,7 @@ export function bibliography(refs, settings = citeDefaults) {
 
 /** Fehlende Angaben, die ein Zitat unvollständig machen. */
 export function missingFields(ref) {
-  const need = { book: { authors: "Autor:in", place: "Ort", year: "Jahr" }, article: { authors: "Autor:in", container: "Zeitschrift", year: "Jahr", pages: "Seiten" }, collection: { authors: "Autor:in", container: "Sammelband", year: "Jahr", pages: "Seiten" }, thesis: { authors: "Autor:in", year: "Jahr" }, web: { url: "Adresse" } }[ref.type];
+  const need = { book: { authors: "Autor:in", place: "Ort", year: "Jahr" }, article: { authors: "Autor:in", container: "Zeitschrift", year: "Jahr", pages: "Seiten" }, collection: { authors: "Autor:in", container: "Sammelband", year: "Jahr", pages: "Seiten" }, newspaper: { container: "Zeitung", date: "Datum", pages: "Seite" }, thesis: { authors: "Autor:in", year: "Jahr" }, web: { url: "Adresse" } }[ref.type];
   if (ref.type === "archive") return [!ref.archive?.institution && "Archiv", !ref.archive?.reference && "Signatur"].filter(Boolean);
   return Object.entries(need || {}).filter(([field]) => !ref[field]?.length).map(([, label]) => label);
 }
@@ -161,11 +170,11 @@ export const texEscape = (v) => String(v ?? "").replace(/[\\{}$&#_%~^]/g, (c) =>
 
 export function toBibtex(refs) {
   const keys = bibKeys(refs);
-  const types = { article: "article", collection: "incollection", thesis: "phdthesis", web: "online", archive: "unpublished", object: "misc" };
+  const types = { article: "article", newspaper: "article", collection: "incollection", thesis: "phdthesis", web: "online", archive: "unpublished", object: "misc" };
   return refs.map((ref) => {
     const fields = {
       author: ref.edited ? "" : (ref.authors || []).join(" and "), editor: ref.edited ? ref.authors.join(" and ") : (ref.editors || []).join(" and "), title: ref.title, shorttitle: ref.shortTitle, year: ref.year, location: ref.place, publisher: ref.publisher, edition: ref.edition, series: ref.series,
-      booktitle: ref.type === "collection" ? ref.container : "", journaltitle: ref.type === "article" ? ref.container : "", volume: ref.volume, number: ref.issue, pages: (ref.pages || "").replace(/[–-]+/g, "--"), doi: ref.doi, isbn: ref.isbn,
+      booktitle: ref.type === "collection" ? ref.container : "", date: ref.type === "newspaper" ? ref.date : "", journaltitle: ["article", "newspaper"].includes(ref.type) ? ref.container : "", volume: ref.volume, number: ref.issue, pages: (ref.pages || "").replace(/[–-]+/g, "--"), doi: ref.doi, isbn: ref.isbn,
       howpublished: ref.archive ? join([ref.archive.institution, ref.archive.collection, ref.archive.reference]) : "", url: ref.url, urldate: (ref.accessed || ref.provenance?.retrievedAt || "").slice(0, 10), keywords: ref.kind === "source" ? "quelle" : "literatur"
     };
     return "@" + (types[ref.type] || "book") + "{" + keys.get(ref.id) + ",\n" + Object.entries(fields).filter(([, v]) => String(v || "").trim()).map(([k, v]) => "  " + k + " = {" + (["url", "doi"].includes(k) ? v : texEscape(v)) + "}").join(",\n") + "\n}";

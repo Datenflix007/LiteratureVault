@@ -6,6 +6,7 @@ const read = (name) => readFileSync(new URL("fixtures/" + name, import.meta.url)
 const ui = (name) => import(new URL("../ui/js/" + name, import.meta.url));
 const [names, nsdap, archives, works, journals, cite, smart, docx, store] = await Promise.all(["names.js", "nsdap.js", "archives.js", "works.js", "journals.js", "cite.js", "smart.js", "docx.js", "store.js"].map(ui));
 const [catalogs, people, network, article, stats, research] = await Promise.all(["catalogs.js", "people.js", "network.js", "article.js", "stats.js", "research.js"].map(ui));
+const [press, places, lifetimes, insights, atlas] = await Promise.all(["press.js", "places.js", "lifetimes.js", "insights.js", "atlas.js"].map(ui));
 const person = () => {
   const sent = people.parseKalliope(read("kalliope-von.xml")), got = people.parseKalliope(read("kalliope-an.xml")), base = people.parseEntityFacts(JSON.parse(read("entityfacts.json")));
   return { ...base, id: "g" + base.gnd, at: "2026-12-23T00:00:00Z", relations: people.mergeRelations([...base.relations, ...people.parseWikidataRelations(JSON.parse(read("wikidata-beziehungen.json"))), ...people.letterRelations([...sent.letters, ...got.letters], base.gnd, "Kalliope")]), letters: { sent: sent.total, got: got.total, read: 7, edited: 0, editedRead: 0, years: [[1902, 1], [1908, 1], [1911, 1]], holdings: [] } };
@@ -112,6 +113,58 @@ const checks = {
     const bare = article.buildArticle({ name: "Anna Muster", relations: [] }, { link: (r) => r.name });
     assert.equal(bare.sections.length, 0);
     assert.ok(article.toMarkdown(person(), a).includes("[^1]: Gemeinsame Normdatei"));
+  },
+  "Zeitungssuche: Abfrage, Fundstelle und Zitat"() {
+    assert.equal(press.pressQuery('"Paul Schultze-Naumburg" Heimatschutz -Brauerei', { place: "Halle (Saale)" }), 'plainpagefulltext:"Paul Schultze-Naumburg" AND plainpagefulltext:Heimatschutz AND place_of_distribution:"Halle (Saale)" AND NOT plainpagefulltext:Brauerei');
+    assert.equal(press.pressQuery('x) OR (y:* AND'), 'plainpagefulltext:"x)" AND plainpagefulltext:"OR" AND plainpagefulltext:"(y:*" AND plainpagefulltext:"AND"');
+    const id = "2QQU3RB7VWGZPGEMEFORVGTCT3M5ARPC-FILE_0005_DDB_FULLTEXT", r = press.parsePress({ response: { numFound: 3100, docs: [{ id, paper_title: "Hamburger Echo ; [...] ; Abend-Ausgabe", publication_date: "1929-06-07T12:00:00Z", place_of_distribution: ["Hamburg"] }] }, highlighting: { [id]: { plainpagefulltext: ["gewann <em>Schultze-Naumburg</em> Beachtung"] } } });
+    assert.equal(r.pages[0].url, "https://www.deutsche-digitale-bibliothek.de/newspaper/item/2QQU3RB7VWGZPGEMEFORVGTCT3M5ARPC?issuepage=5");
+    assert.match(press.pageLink("6VB5OGVLUCYBS3YYE6LXBMLDPX6IYLGD-DDB_FULLTEXT_00000006"), /issuepage=6$/);
+    const item = press.pressItem(r.pages[0], "x");
+    assert.equal(cite.formatFull(item, { ...cite.citeDefaults, archiveUrls: false }), "Hamburger Echo, 07.06.1929, S. 5");
+    assert.equal(cite.formatFull({ ...item, title: "Kunst und Rasse", authors: ["Meier, Hans"] }, { ...cite.citeDefaults, archiveUrls: false }), "Meier, Hans: Kunst und Rasse, in: Hamburger Echo, 07.06.1929, S. 5");
+    assert.equal(cite.missingFields(item).length, 0);
+    // Zwei Ausgaben derselben Zeitung sind zwei Quellen, auch wenn die Titel fast gleich lauten.
+    assert.equal(smart.indexMaterial([item])({ ...item, title: "Hamburger Echo vom 8.6.1929", url: item.url + "0" }), null);
+    assert.equal(press.pressPhrase("Paul Schultze-Naumburg"), "Schultze-Naumburg"); assert.equal(press.pressPhrase("Hans Franck"), "Hans Franck");
+  },
+  "Weitere Kataloge: Dublin Core, UNIMARC und JSON"() {
+    const kb = catalogs.parseKb('<srw:numberOfRecords>143</srw:numberOfRecords><srw:recordData><dc:date>Sun Jan 01 00:00:00 CET 1939</dc:date><dc:publisher>Euskirchen : Volksblatt Verlag</dc:publisher><dc:title>Voorloper: X</dc:title><dc:title>Rheinischer Heimatbund</dc:title><dc:language>duits</dc:language><dc:language>ger</dc:language><dcx:recordIdentifier>https://opc-kb.oclc.org/DB=1/PPN?PPN=050663569</dcx:recordIdentifier></srw:recordData>');
+    assert.deepEqual([kb.total, kb.items[0].title, kb.items[0].year, kb.items[0].place, kb.items[0].publisher], [143, "Rheinischer Heimatbund", "1939", "Euskirchen", "Volksblatt Verlag"]);
+    const su = catalogs.parseSudoc('<srw:numberOfRecords>7</srw:numberOfRecords><record><controlfield tag="001">17855569X</controlfield><datafield tag="200"><subfield code="a">Heimatschutz</subfield><subfield code="e">Mitteilungen</subfield></datafield><datafield tag="210"><subfield code="a">Berlin</subfield><subfield code="d">1904</subfield></datafield><datafield tag="700"><subfield code="a">Rudorff</subfield><subfield code="b">Ernst</subfield></datafield></record>');
+    assert.deepEqual([su.items[0].title, su.items[0].authors[0], String(su.items[0].year)], ["Heimatschutz. Mitteilungen", "Rudorff, Ernst", "1904"]);
+    const li = catalogs.parseLibris({ xsearch: { records: 100, list: [{ identifier: "http://libris.kb.se/bib/6600350", title: "Heimatschutz", creator: "Rudorff, Ernst", isbn: "3876671396", type: "book", publisher: "St. Goar : Reichl", date: "1994" }] } }).items[0];
+    assert.deepEqual([li.place, li.publisher, li.authors[0]], ["St. Goar", "Reichl", "Rudorff, Ernst"]);
+    const ha = catalogs.parseHarvard({ pagination: { numFound: 1 }, items: { mods: { titleInfo: { title: "Heimatschutz =", subTitle: "Patrimoine" }, name: { namePart: "Schweizer Heimatschutz,", role: { roleTerm: { "#text": "author" } } }, originInfo: [{ dateIssued: "1906." }] } } }).items[0];
+    assert.deepEqual([String(ha.year), ha.authors[0]], ["1906", "Schweizer Heimatschutz"]);
+    assert.equal(new Set(catalogs.catalogs.map((c) => c.id)).size, catalogs.catalogs.length);
+  },
+  "Orte: richtige Wahl unter Gleichnamigen, Stationen aus Lebenslauf und Briefen"() {
+    const place = (preferredName, lon, lat) => ({ preferredName, type: ["PlaceOrGeographicName", "TerritorialCorporateBodyOrAdministrativeUnit"], geo: { lon, lat } });
+    assert.equal(places.choosePlace("Naumburg (Saale)", [place("Naumburg (Kassel)", 9, 51), place("Naumburg (Saale)", 11.8, 51.1)]).geo.lon, 11.8);
+    assert.equal(places.choosePlace("Jena", [{ preferredName: "Jena" }]), null);
+    assert.deepEqual(places.pointOf({ hasGeometry: [{ asWKT: ["Point ( +011.329029 +050.980299 )"] }] }), [11.329029, 50.980299]);
+    assert.equal(places.wider("Altenburg (Naumburg (Saale))"), "Naumburg (Saale)");
+    const p = { id: "a", name: "A B", born: { date: "1869", place: "Naumburg" }, died: { date: "1949", place: "Jena" }, places: ["Saaleck (Bad Kösen)"], info: ["1901 nach Saaleck; 1904 Mitgründer"], letters: { places: [{ year: 1910, place: "Saaleck", n: 2, to: ["C D"] }] } };
+    assert.deepEqual(places.placeEvents(p).map((e) => [e.year, e.kind]), [[1869, "geboren"], [1901, "Lebenslauf"], [1910, "Brief"], [1949, "gestorben"]]);
+    const at = { naumburg: { lon: 11.8, lat: 51.1 }, [places.placeKey("Saaleck (Bad Kösen)")]: { lon: 11.7, lat: 51.1 }, jena: { none: true } }, g = atlas.gather([p], at);
+    assert.equal(g.spots.length, 2); assert.equal(g.routes[0].legs.length, 1); assert.deepEqual(g.missing, ["Jena"]);
+    assert.deepEqual(people.letterPlaces([{ year: 1904, place: "[Weimar]", people: [{ gnd: "1", role: "aut" }, { name: "X", role: "rcp" }] }, { year: 1904, place: "o. O.", people: [{ gnd: "1", role: "aut" }] }], "1"), [{ year: 1904, place: "Weimar", n: 1, to: ["X"] }]);
+  },
+  "Zeitleiste und Netz im Zeitverlauf"() {
+    const row = lifetimes.lifeRow({ id: "a", name: "A B", born: { date: "1869-06-10" }, died: {}, info: ["1901 nach Saaleck"], letters: { years: [[1930, 2]] } });
+    assert.deepEqual([row.from, row.to], [1869, 1930]);
+    assert.deepEqual(lifetimes.inYear([row], 1901), [{ name: "A B", age: 32, notes: ["nach Saaleck"] }]);
+    assert.equal(network.activeIn({ kind: "family", labels: ["Ehe 1922–1934"] }, 1930), true); assert.equal(network.activeIn({ kind: "family", labels: ["Ehe 1922–1934"] }, 1940), false);
+    assert.equal(network.activeIn({ kind: "work", labels: ["Schüler von"] }, 1900), null); assert.equal(network.activeIn({ kind: "letters", labels: ["2 Briefe"], byYear: { 1904: 2 } }, 1910), false);
+  },
+  "Entdeckungen melden nur, was in den Daten steht"() {
+    const make = (id, name, relations, extra = {}) => ({ id, name, gnd: id, born: { date: "1869" }, died: { date: "1949" }, places: [], info: [], relations, letters: { years: [], places: [] }, ...extra });
+    const letter = { name: "Eugen Diederichs", gnd: "9", kind: "letters", label: "Briefe", count: 3, years: [1903, 1908], source: "Kalliope" };
+    const groups = insights.discover([make("1", "Paul A", [letter, { name: "J. G. Schadow", gnd: "8", kind: "work", label: "Schüler von", source: "Wikidata", lived: [1764, 1850] }], { letters: { years: [[1952, 1]], places: [{ year: 1899, place: "Berlin", n: 1, to: [] }] } }), make("2", "Ernst B", [letter], { letters: { years: [], places: [{ year: 1899, place: "Berlin", n: 1, to: [] }] } })]);
+    const of = (k) => groups.find((g) => g.kind === k)?.list || [];
+    assert.equal(of("bridge")[0].add.name, "Eugen Diederichs"); assert.match(of("place")[0].title, /Berlin/); assert.equal(of("doubt").length, 2);
+    assert.deepEqual(insights.discover([make("1", "Paul A", []), make("2", "Ernst B", [])]), []);
   },
   "Statistik zählt Jahrzehnte, Belege und Lücken"() {
     const e = stats.evaluate({ now: Date.UTC(2026, 11, 23), material: [{ id: "a", kind: "source", type: "book", title: "Heimatschutz", authors: ["Rudorff, Ernst"], year: "1901", place: "Berlin", status: "geprueft", addedAt: "2026-12-01T10:00:00Z" }, { id: "b", kind: "literature", type: "book", title: "Heimatschutz heute", authors: [], year: "1998", status: "offen" }, { id: "c", kind: "literature", type: "book", title: "Weg", year: "1990", status: "verworfen" }], paper: { content: '<h1>Einleitung</h1><p>Zehn Zchn.<sup class="fn" data-fn="f1">1</sup></p>', footnotes: [{ id: "f1", refId: "a" }, { id: "alt", refId: "b" }] } });

@@ -44,7 +44,7 @@ export async function take(projectId, items) {
   return fresh;
 }
 
-const zoteroTypes = { book: "book", article: "journalArticle", collection: "bookSection", thesis: "thesis", web: "webpage", archive: "document", object: "document", journal: "book" };
+const zoteroTypes = { book: "book", article: "journalArticle", newspaper: "newspaperArticle", collection: "bookSection", thesis: "thesis", web: "webpage", archive: "document", object: "document", journal: "book" };
 export async function sendToZotero(projectId, item) {
   const now = new Date().toISOString().slice(0, 10);
   const result = {
@@ -81,7 +81,7 @@ export function openItem(projectId, item, { onChange } = {}) {
   else {
     fields.push(area("Titel", "title", item.title, 2, "required"), '<div class="grid-2">' + choice("Art", "type", typeNames, item.type) + field("Kurztitel für Fußnoten", "shortTitle", item.shortTitle) + "</div>");
     fields.push(archival ? field("Archiv oder Einrichtung", "institution", a.institution) + '<div class="grid-2">' + field("Bestand", "collection", a.collection) + field("Signatur", "reference", a.reference) + field("Datierung", "date", item.date) + field("Link", "url", item.url, 'type="url"') + "</div>"
-      : field("Autor:innen", "authors", (item.authors || []).join("; "), 'placeholder="Nachname, Vorname; Nachname, Vorname"') + field("Zeitschrift oder Sammelband", "container", item.container) + '<div class="grid-4">' + field("Band", "volume", item.volume) + field("Heft", "issue", item.issue) + field("Seiten", "pages", item.pages) + field("Jahr", "year", item.year) + "</div>" + '<div class="grid-2">' + field("Ort", "place", item.place) + field("Verlag", "publisher", item.publisher) + field("DOI", "doi", item.doi) + field("ISBN", "isbn", item.isbn) + "</div>" + field("Link", "url", item.url, 'type="url"'));
+      : field("Autor:innen", "authors", (item.authors || []).join("; "), 'placeholder="Nachname, Vorname; Nachname, Vorname"') + field(item.type === "newspaper" ? "Zeitung" : "Zeitschrift oder Sammelband", "container", item.container) + (item.type === "newspaper" ? field("Erscheinungstag", "date", item.date, 'placeholder="1929-06-07"') : "") + '<div class="grid-4">' + field("Band", "volume", item.volume) + field("Heft", "issue", item.issue) + field("Seiten", "pages", item.pages) + field("Jahr", "year", item.year) + "</div>" + '<div class="grid-2">' + field("Ort", "place", item.place) + field("Verlag", "publisher", item.publisher) + field("DOI", "doi", item.doi) + field("ISBN", "isbn", item.isbn) + "</div>" + field("Link", "url", item.url, 'type="url"'));
   }
   const facts = [...(item.details || []), item.person && "Gefunden bei der Suche nach " + item.person, item.provenance?.sourceName && "Nachgewiesen über " + item.provenance.sourceName + (item.provenance.retrievedAt ? ", abgerufen am " + showDate(item.provenance.retrievedAt) : "")].filter(Boolean);
   const links = [item.url && '<a class="btn plain" target="_blank" rel="noreferrer" href="' + href(item.url) + '">' + icon("open") + "Original öffnen</a>", item.zoteroKey && '<a class="btn plain" href="zotero://select/library/items/' + esc(item.zoteroKey) + '">In Zotero zeigen</a>', !item.inZotero && (item.doi || item.isbn) && missing.length ? '<button type="button" class="btn plain" data-complete>Fehlende Angaben nachschlagen</button>' : ""].filter(Boolean).join("");
