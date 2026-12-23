@@ -9,13 +9,15 @@ import { modes, researchView } from "./research.js";
 import { materialRail, materialView, openItem, originLine } from "./material.js";
 import { paperInfo, writeView } from "./write.js";
 import { fold } from "./names.js";
+import { personsView } from "./persons.js";
+import { statsView } from "./stats.js";
 
 const homeTabs = { projekte: "Projekte", recherche: "Recherche", merkliste: "Merkliste", archiv: "Archiv", papierkorb: "Papierkorb" };
-const projectTabs = { ueberblick: "Überblick", recherche: "Recherche", material: "Material", schreiben: "Schreiben", aufgaben: "Aufgaben" };
+const projectTabs = { ueberblick: "Überblick", recherche: "Recherche", material: "Material", personen: "Personen", schreiben: "Schreiben", aufgaben: "Aufgaben", statistik: "Statistik" };
 const main = $("main"), sheet = $("#sheet"), rail = $("#rail");
 let view = {}, route = {}, turn = 0, railView = null;
 
-const parse = () => { const [, area, a, b, c] = decodeURI(location.hash).split("/"); return area === "p" && projectById(a) ? { project: a, tab: projectTabs[b] ? b : "ueberblick", mode: modes[c] ? c : "literatur" } : { project: null, tab: homeTabs[a] ? a : "projekte", mode: modes[b] ? b : "literatur" }; };
+const parse = () => { const [, area, a, b, c = "", d = ""] = location.hash.split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } }); return area === "p" && projectById(a) ? { project: a, tab: projectTabs[b] ? b : "ueberblick", mode: modes[c] ? c : "literatur", person: b === "personen" ? c : "", name: b === "recherche" ? d : "" } : { project: null, tab: homeTabs[a] ? a : "projekte", mode: modes[b] ? b : "literatur" }; };
 
 function header() {
   const p = route.project && projectById(route.project), tabs = p ? projectTabs : homeTabs;
@@ -30,7 +32,7 @@ async function show(preset = "") {
   const mine = (turn += 1);
   view.leave?.(); view = {}; railView = null;
   $$("dialog,.menu").forEach((d) => (d.close ? d.close() : d.remove()));
-  route = parse(); header();
+  route = parse(); header(); preset = preset || route.name || "";
   document.body.dataset.tab = route.tab;
   const id = route.project, withRail = route.tab === "recherche" || route.tab === "schreiben";
   // Frischer Knoten je Ansicht, damit keine alten Ereignisse hängen bleiben.
@@ -42,6 +44,8 @@ async function show(preset = "") {
   else if (route.tab === "ueberblick") view = overview(page, id);
   else if (route.tab === "recherche") view = researchView(page, id, route.mode, preset);
   else if (route.tab === "aufgaben") view = tasks(page, id);
+  else if (route.tab === "personen") { const v = await personsView(page, id, route.person); if (mine === turn) view = v; else v.leave(); }
+  else if (route.tab === "statistik") { const v = await statsView(page, id); if (mine === turn) view = v; }
   else if (route.tab === "material") { const { cited } = await paperInfo(id); if (mine === turn) view = materialView(page, id, { cited }); }
   else { const v = await writeView(page, side, id); if (mine === turn) view = v; else v.leave(); }
   if (route.tab === "recherche") railView = materialRail(side, id);
@@ -57,7 +61,7 @@ onChange((what) => {
   if (what === "zotero") connection();
 });
 
-$("#switch").onclick = (e) => menu(e.currentTarget, [["Alle Projekte", () => { location.hash = "#/start"; }], ["-"], ...state.projects.map((p) => [p.name, () => { location.hash = goTo(p.id, ["recherche", "material", "schreiben", "aufgaben"].includes(route.tab) && route.project ? route.tab : ""); }]), ["-"], ["Neues Projekt", newProject]]);
+$("#switch").onclick = (e) => menu(e.currentTarget, [["Alle Projekte", () => { location.hash = "#/start"; }], ["-"], ...state.projects.map((p) => [p.name, () => { location.hash = goTo(p.id, ["recherche", "material", "personen", "schreiben", "aufgaben", "statistik"].includes(route.tab) && route.project ? route.tab : ""); }]), ["-"], ["Neues Projekt", newProject]]);
 
 function connection() {
   const z = state.zotero, storage = state.status?.storage, bad = [];

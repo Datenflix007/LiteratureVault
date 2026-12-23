@@ -1,7 +1,8 @@
 // Personensuche in Archiven. Adapter aus archive-tracer, Abruf über den lokalen
 // Server statt über einen eigenen Cloudflare-Proxy.
 import { vaultFetch, vaultJson } from "./net.js";
-import { clean, describePerson, fullName, surnames } from "./names.js";
+import { clean, describePerson, fold, fullName, surnames } from "./names.js";
+import { kalliopeUrl, parseKalliope } from "./people.js";
 import { MANIFEST_URL, COLLECTIONS, catalogUrl, parseManifest, parseRoll, rollUrl, searchFrames, selectRolls } from "./nsdap.js";
 
 const NARA = "National Archives and Records Administration (NARA)";
@@ -222,9 +223,74 @@ const a3340 = {
   }
 };
 
+/** Lebensdaten eines Funds gegen die gesuchte Person halten. */
+function compareYears(person, born, died) {
+  const pro = [], contra = [], want = Number(person.birthYear || String(person.birthDate || "").slice(0, 4)), b = Number((/\d{4}/.exec(born || "") || [])[0]);
+  if (want && b) (Math.abs(want - b) <= 1 ? pro : contra).push("Geburtsjahr " + b + (Math.abs(want - b) <= 1 ? " passt" : " weicht ab"));
+  return { pro, contra, life: [born, died].filter(Boolean).join("–") };
+}
+
+const roleNames = { aut: "Verfasser", rcp: "Empfänger", oth: "erwähnt" };
+export function kalliopeHits(data, person, source, now = new Date()) {
+  const wanted = surnames(person).map(fold), first = fold(person.firstName);
+  return data.letters.map((l) => {
+    const same = l.people.find((p) => wanted.some((w) => fold(p.name).endsWith(w)) && (!first || fold(p.name).startsWith(first.split(" ")[0])));
+    const years = /\((\d{3,4})\s*-\s*(\d{3,4})?\)/.exec(same?.raw || "") || [], c = compareYears(person, years[1], years[2]);
+    const from = l.people.filter((p) => p.role === "aut").map((p) => p.name).join(", "), to = l.people.filter((p) => p.role === "rcp").map((p) => p.name).join(", ");
+    return { ...find(source, person, now, {
+      id: l.id, title: from && to ? from + " an " + to : l.title || "Handschrift", details: [l.title, short(l.abstract), [l.extent, l.holding && "aus: " + l.holding].filter(Boolean).join(", ")],
+      date: l.date, institution: l.institution, collection: l.holding, reference: l.shelf, url: l.url, pro: [...(same ? ["Name stimmt überein" + (roleNames[same.role] ? ", " + roleNames[same.role] : "")] : []), ...c.pro], contra: c.contra
+    }), people: l.people.map(({ name, gnd, role }) => ({ name, gnd, role })) };
+  });
+}
+const kalliope = {
+  id: "kalliope", name: "Kalliope", about: "Briefe, Nachlässe und Autographen", link: (p) => "https://kalliope-verbund.info/de/query?q=" + encodeURIComponent(fullName(p)),
+  async search(person, options) {
+    const names = surnames(person).map((n) => '"' + n.replace(/"/g, "") + '"'), query = (names.length > 1 ? "(" + names.join(" or ") + ")" : names[0]) + (person.firstName ? ' and "' + clean(person.firstName).split(" ")[0].replace(/"/g, "") + '"' : "");
+    const data = parseKalliope(await vaultFetch(kalliopeUrl(query, 50), options));
+    return { hits: kalliopeHits(data, person, this), total: data.total };
+  }
+};
+
+export function parseGermaniaSacra(data, person, source, now = new Date()) {
+  const strip = (v) => clean(String(v ?? "").replace(/<[^>]+>/g, ""));
+  return (data.records || []).map((r) => {
+    const p = r.person, c = compareYears(person, p.geburtsdatum, p.sterbedatum), name = clean([p.vorname, p.namenspraefix, p.familienname, p.namenszusatz].join(" "));
+    return find(source, person, now, {
+      id: p.id, title: name || p.herkunftsname, date: p.belegdaten || c.life, type: "object",
+      details: [...(r.aemter || []).slice(0, 4).map((a) => clean([a.bezeichnung, a.institution, a.ort].filter(Boolean).join(", ") + (a.von || a.bis ? " (" + [a.von, a.bis].filter(Boolean).join("–") + ")" : ""))), short(p.taetigkeit), p.verwandtschaften && "Verwandtschaft: " + short(p.verwandtschaften), short(strip(p.anmerkungen))],
+      institution: "Germania Sacra", collection: (r.fundstellen || []).map((f) => f.kurztitel).slice(0, 2).join("; "), reference: "S. " + strip(r.fundstellen?.[0]?.seiten), url: "https://personendatenbank.germania-sacra.de/index/gsn/" + (r["item.gsn"]?.[0]?.nummer || ""), pro: c.pro, contra: c.contra
+    });
+  });
+}
+const germaniaSacra = {
+  id: "germaniasacra", name: "Germania Sacra", about: "Geistliche und Stiftspersonal bis 1810, auch Domstift Naumburg", link: () => "https://personendatenbank.germania-sacra.de/",
+  async search(person, options) {
+    const part = (n, f, v) => "query[" + n + "][field]=person." + f + "&query[" + n + "][value]=" + encodeURIComponent(v) + (n ? "&query[" + n + "][connector]=and" : "");
+    const url = "https://personendatenbank.germania-sacra.de/api/v1.0/person?" + part(0, "familienname", surnames(person)[0] || "") + (person.firstName ? "&" + part(1, "vorname", clean(person.firstName).split(" ")[0]) : "") + "&format=json&limit=50";
+    const hits = parseGermaniaSacra(await vaultJson(encodeURI(url).replace(/%25/g, "%"), options), person, this);
+    return { hits, total: hits.length };
+  }
+};
+const factgrid = {
+  id: "factgrid", name: "FactGrid", about: "Historische Forschungsdaten, Schwerpunkt Thüringen und Gotha", link: (p) => "https://database.factgrid.de/w/index.php?search=" + encodeURIComponent(fullName(p)),
+  async search(person, options) {
+    const data = await vaultJson("https://database.factgrid.de/w/api.php?action=wbsearchentities&search=" + encodeURIComponent(fullName(person)) + "&language=de&uselang=de&format=json&limit=20", options);
+    const hits = (data.search || []).map((h) => { const y = /\*\s*[^\d]*(\d{3,4})/.exec(h.description || ""), c = compareYears(person, y?.[1]); return find(this, person, new Date(), { id: h.id, type: "object", title: h.label || h.id, details: [h.description], institution: "FactGrid", reference: h.id, url: "https://database.factgrid.de/wiki/Item:" + h.id, pro: c.pro, contra: c.contra }); });
+    return { hits, total: hits.length };
+  }
+};
+const wikisource = {
+  id: "wikisource", name: "Wikisource", about: "Lexikonartikel (ADB, Meyers, Pierer) und Quellen", link: (p) => "https://de.wikisource.org/w/index.php?search=" + encodeURIComponent('"' + fullName(p) + '"'),
+  async search(person, options) {
+    const data = await vaultJson("https://de.wikisource.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent('"' + fullName(person) + '"') + "&srlimit=20&format=json", options);
+    return { total: data.query?.searchinfo?.totalhits || 0, hits: (data.query?.search || []).map((s) => find(this, person, new Date(), { id: s.pageid, type: "object", title: s.title, details: [clean(s.snippet.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&amp;/g, "&"))], institution: "Wikisource", reference: "Seite " + s.pageid, url: "https://de.wikisource.org/wiki/" + encodeURIComponent(s.title.replace(/ /g, "_")) })) };
+  }
+};
+
 export const archiveSources = [
   ddb("archivportal", "Archivportal-D", "Landes-, Staats-, Kommunalarchive, Bundesarchiv", "sector_fct:sec_01", "https://www.archivportal-d.de/objekte?query="),
-  a3340, ehri, wikidata,
+  kalliope, a3340, germaniaSacra, factgrid, ehri, wikidata, wikisource,
   ddb("ddb", "Deutsche Digitale Bibliothek", "Bibliotheken, Museen, Mediatheken", "-sector_fct:sec_01", "https://www.deutsche-digitale-bibliothek.de/searchresults?query="),
   europeana, nara
 ];
@@ -233,7 +299,7 @@ const e = encodeURIComponent;
 const last = (p) => surnames(p)[0] ?? "";
 /** Ohne offene Schnittstelle: nur verlinkt, nichts wird dort ausgelesen. */
 export const linkedArchives = [
-  { id: "arolsen", name: "Arolsen Archives", about: "NS-Verfolgung, Zwangsarbeit, Displaced Persons", link: (p) => "https://collections.arolsen-archives.org/en/search?s=" + e(fullName(p)), filled: true },
+  { group: "Verfolgung und Krieg", id: "arolsen", name: "Arolsen Archives", about: "NS-Verfolgung, Zwangsarbeit, Displaced Persons", link: (p) => "https://collections.arolsen-archives.org/en/search?s=" + e(fullName(p)), filled: true },
   { id: "yadvashem", name: "Yad Vashem", about: "Namen der Holocaustopfer, Gedenkblätter", link: (p) => "https://collections.yadvashem.org/en/names/search-results?q=" + e(fullName(p)), filled: true },
   { id: "gedenkbuch", name: "Gedenkbuch des Bundesarchivs", about: "Opfer der Judenverfolgung 1933–1945", link: () => "https://apps.bundesarchiv.de/gedenkbuch/directory" },
   { id: "invenio", name: "invenio (Bundesarchiv)", about: "Recherchesystem des Bundesarchivs", link: () => "https://invenio.bundesarchiv.de/invenio/" },
@@ -242,7 +308,24 @@ export const linkedArchives = [
   { id: "ushmm", name: "USHMM", about: "Datenbank der Überlebenden und Opfer", link: () => "https://www.ushmm.org/remember/resources-holocaust-survivors-victims/database-of-holocaust-survivor-and-victim-names" },
   { id: "joods", name: "Joods Monument", about: "Verfolgte aus den Niederlanden", link: (p) => "https://www.joodsmonument.nl/en/search?q=" + e(fullName(p)), filled: true },
   { id: "stolperberlin", name: "Stolpersteine Berlin", about: "Biografien", link: (p) => "https://www.stolpersteine-berlin.de/de/stolpersteine-finden?name=" + e(last(p)) + "&street=&district=All", filled: true },
-  { id: "stolperhamburg", name: "Stolpersteine Hamburg", about: "Biografien", link: (p) => "https://stolpersteine-hamburg.de/suchergebnisse?search=" + e(last(p)), filled: true }
+  { id: "stolperhamburg", name: "Stolpersteine Hamburg", about: "Biografien", link: (p) => "https://stolpersteine-hamburg.de/suchergebnisse?search=" + e(last(p)), filled: true },
+  { id: "doew", name: "DÖW Wien", about: "Österreichische Opfer der NS-Verfolgung", link: () => "https://www.doew.at/personensuche" },
+  { id: "verlustlisten", name: "Verlustlisten 1914 bis 1919", about: "Gefallene, Verwundete und Vermisste", link: () => "https://des.genealogy.net/eingabe-verlustlisten/search" },
+  { group: "Biografien", id: "ndb", name: "Deutsche Biographie", about: "NDB und ADB", link: (p) => "https://www.deutsche-biographie.de/search?name=" + e(fullName(p)), filled: true },
+  { id: "saebi", name: "Sächsische Biografie", about: "Personen der sächsischen Geschichte, auch Naumburg-Zeitz", link: () => "https://saebi.isgv.de/" },
+  { id: "halensis", name: "Catalogus Professorum Halensis", about: "Lehrende in Halle und Wittenberg", link: () => "https://www.catalogus-professorum-halensis.de/" },
+  { id: "lagis", name: "LAGIS Hessen", about: "Hessische Biografie", link: () => "https://www.lagis-hessen.de/" },
+  { group: "Archive in der Region", id: "lasa", name: "Landesarchiv Sachsen-Anhalt", about: "Merseburg, Magdeburg, Wernigerode, Dessau", link: () => "https://recherche.landesarchiv.sachsen-anhalt.de/" },
+  { id: "archthueringen", name: "Archivportal Thüringen", about: "Staats-, Kommunal- und Kirchenarchive", link: () => "https://www.archive-in-thueringen.de/" },
+  { id: "sachsen", name: "Sächsisches Staatsarchiv", about: "Dresden, Leipzig, Chemnitz", link: () => "https://www.archiv.sachsen.de/" },
+  { id: "arcinsys", name: "Arcinsys", about: "Niedersachsen, Hessen, Schleswig-Holstein, Bremen", link: () => "https://www.arcinsys.de/" },
+  { id: "tna", name: "The National Archives", about: "Großbritannien, Kew", link: (p) => "https://discovery.nationalarchives.gov.uk/results/r?_q=" + e(fullName(p)), filled: true },
+  { group: "Familie und Zeitungen", id: "familysearch", name: "FamilySearch", about: "Kirchenbücher und Standesamt, mit Anmeldung", link: (p) => "https://www.familysearch.org/search/record/results?q.givenName=" + e(p.firstName) + "&q.surname=" + e(last(p)) + (p.birthYear ? "&q.birthLikeDate.from=" + (p.birthYear - 2) + "&q.birthLikeDate.to=" + (Number(p.birthYear) + 2) : ""), filled: true },
+  { id: "archion", name: "Archion", about: "Evangelische Kirchenbücher, kostenpflichtig", link: () => "https://www.archion.de/" },
+  { id: "matricula", name: "Matricula", about: "Katholische Kirchenbücher", link: () => "https://data.matricula-online.eu/" },
+  { id: "gedbas", name: "GEDBAS", about: "Stammbäume anderer Forschender", link: () => "https://gedbas.genealogy.net/" },
+  { id: "zeitungsportal", name: "Deutsches Zeitungsportal", about: "Historische Zeitungen im Volltext", link: (p) => "https://www.deutsche-digitale-bibliothek.de/search/newspaper?query=" + e('"' + fullName(p) + '"'), filled: true },
+  { id: "anno", name: "ANNO", about: "Zeitungen der Österreichischen Nationalbibliothek", link: (p) => "https://anno.onb.ac.at/anno-suche#searchMode=simple&query=" + e('"' + fullName(p) + '"'), filled: true }
 ];
 
 const personLines = (p) => [

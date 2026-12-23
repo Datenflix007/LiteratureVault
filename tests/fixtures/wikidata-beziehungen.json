@@ -1,0 +1,149 @@
+{
+ "results": {
+  "bindings": [
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P102"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q7320"
+    },
+    "oLabel": {
+     "value": "Nationalsozialistische Deutsche Arbeiterpartei"
+    },
+    "g": {
+     "value": "1012979-0"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P463"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q24312"
+    },
+    "oLabel": {
+     "value": "Münchener Secession"
+    },
+    "g": {
+     "value": "1038102-8"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P463"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q160438"
+    },
+    "oLabel": {
+     "value": "Deutscher Werkbund"
+    },
+    "g": {
+     "value": "2008677-5"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P69"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q322938"
+    },
+    "oLabel": {
+     "value": "Staatliche Akademie der Bildenden Künste Karlsruhe"
+    },
+    "g": {
+     "value": "1047610-6"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P1066"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q565569"
+    },
+    "oLabel": {
+     "value": "Ferdinand Keller"
+    },
+    "g": {
+     "value": "118561065"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P108"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q573975"
+    },
+    "oLabel": {
+     "value": "Bauhaus-Universität Weimar"
+    },
+    "g": {
+     "value": "5180842-0"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P463"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q1005101"
+    },
+    "oLabel": {
+     "value": "Bund Heimat und Umwelt in Deutschland"
+    },
+    "g": {
+     "value": "2182163-X"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P22"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q1555560"
+    },
+    "oLabel": {
+     "value": "Gustav Schultze"
+    },
+    "g": {
+     "value": "139909419"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P26"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q99"
+    },
+    "oLabel": {
+     "value": "Margarete Frick"
+    },
+    "g": {
+     "value": "1054964734"
+    },
+    "from": {
+     "value": "1922-01-01T00:00:00Z"
+    },
+    "to": {
+     "value": "1934-01-01T00:00:00Z"
+    }
+   },
+   {
+    "prop": {
+     "value": "http://www.wikidata.org/entity/P463"
+    },
+    "o": {
+     "value": "http://www.wikidata.org/entity/Q12345"
+    },
+    "oLabel": {
+     "value": "Q12345"
+    }
+   }
+  ]
+ }
+}

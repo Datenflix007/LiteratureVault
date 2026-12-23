@@ -66,7 +66,7 @@ class VaultDocument {
 const documents = new Map();
 export function vaultDocument(scope, name) {
   const key = scope + "/" + name;
-  if (!documents.has(key)) documents.set(key, new VaultDocument(scope, name, { handapparat: () => ({ items: [], persons: [], removed: [] }), text: () => ({}), werke: () => ({ lists: [] }), vorlagen: () => ({}) }[name], name === "handapparat" ? mergeMaterial : null));
+  if (!documents.has(key)) documents.set(key, new VaultDocument(scope, name, { handapparat: () => ({ items: [], persons: [], removed: [] }), text: () => ({}), werke: () => ({ lists: [] }), personen: () => ({ people: [], removed: [] }), vorlagen: () => ({}) }[name], { handapparat: mergeMaterial, personen: mergePeople }[name] || null));
   return documents.get(key);
 }
 export const openDocuments = () => [...documents.values()].filter((d) => d.dirty || d.running);
@@ -79,6 +79,14 @@ export function mergeMaterial(theirs, mine) {
   for (const item of mine.items || []) { const other = items.get(item.id); if (!other || (item.changedAt || "") >= (other.changedAt || "")) items.set(item.id, item); }
   const persons = new Map([...(theirs.persons || []), ...(mine.persons || [])].map((p) => [p.firstName + "|" + p.lastName, p]));
   return { items: [...items.values()].filter((i) => !removed.includes(i.id)), persons: [...persons.values()].slice(-12), removed };
+}
+
+/** Dasselbe für Personen: je Person gilt die jüngere Änderung. */
+export function mergePeople(theirs, mine) {
+  const removed = [...new Set([...(theirs.removed || []), ...(mine.removed || [])])].filter((id) => !(mine.people || []).some((p) => p.id === id)).slice(-200);
+  const people = new Map((theirs.people || []).map((p) => [p.id, p]));
+  for (const p of mine.people || []) { const other = people.get(p.id); if (!other || (p.changedAt || "") >= (other.changedAt || "")) people.set(p.id, p); }
+  return { people: [...people.values()].filter((p) => !removed.includes(p.id)), removed };
 }
 
 const zoteroCache = new Map();

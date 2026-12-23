@@ -5,26 +5,24 @@
 # Der Browser darf viele Archive wegen CORS nicht direkt lesen. Der Server holt
 # die Daten stellvertretend, aber ausschließlich von diesen Adressen.
 # cacheDays = 0: nicht zwischenspeichern (NARA untersagt das für die Katalog-API).
-$script:FetchRules = @(
-    @{ host = 'api.deutsche-digitale-bibliothek.de'; path = '^/2/search/index/search/select$'; cacheDays = 1 },
-    @{ host = 'portal.ehri-project.eu'; path = '^/api/v1/[A-Za-z0-9_.%-]+$'; cacheDays = 7 },
-    @{ host = 'api.europeana.eu'; path = '^/record/v2/search\.json$'; cacheDays = 0; key = 'EUROPEANA_API_KEY'; keyHeader = 'X-Api-Key'; keyRequired = $true },
-    @{ host = 'query.wikidata.org'; path = '^/sparql$'; cacheDays = 1; accept = 'application/sparql-results+json' },
-    @{ host = 'raw.githubusercontent.com'; path = '^/usnationalarchives/nsdap/main/docs/nsdap\.json$'; cacheDays = 30 },
-    @{ host = 'nara-nsdap.s3.us-east-2.amazonaws.com'; path = '^/A3340-(MFKL|MFOK)/A3340-(MFKL|MFOK)-[A-Z0-9]+/\d+\.json$'; cacheDays = 365 },
-    @{ host = 'catalog.archives.gov'; path = '^/api/v2/records/search$'; cacheDays = 0; key = 'NARA_API_KEY'; keyHeader = 'x-api-key'; keyRequired = $true; accept = 'application/json' },
-    @{ host = 'services.dnb.de'; path = '^/sru/(dnb|authorities)$'; cacheDays = 7 },
-    @{ host = 'api.crossref.org'; path = '^/v1/works$'; cacheDays = 7; key = 'CROSSREF_MAILTO'; keyParameter = 'mailto' },
-    @{ host = 'api.openalex.org'; path = '^/(works|authors)$'; cacheDays = 7; key = 'OPENALEX_API_KEY'; keyParameter = 'api_key' },
-    @{ host = 'digi.ub.uni-heidelberg.de'; path = '^/diglit/[A-Za-z0-9_-]+/?$'; cacheDays = 90 },
-    @{ host = 'zs.thulb.uni-jena.de'; path = '^/(servlets/solr/select|rsc/search|receive/jportal_[a-z]+_\d+)$'; cacheDays = 30 }
-)
+$script:FetchRules = @()
+$script:FetchRulesStamp = $null
+
+# Die Liste liegt in quellen.psd1 und wird bei Änderungen neu gelesen.
+function Update-FetchRules {
+    $file = Join-Path (Join-Path $ScriptDir 'server') 'quellen.psd1'
+    $stamp = (Get-Item -LiteralPath $file).LastWriteTimeUtc
+    if ($script:FetchRulesStamp -eq $stamp) { return }
+    $script:FetchRules = @((Import-PowerShellDataFile -LiteralPath $file).Quellen)
+    $script:FetchRulesStamp = $stamp
+}
 
 function Find-FetchRule {
     param([string]$Url)
     $uri = $null
     if (-not [Uri]::TryCreate($Url, [UriKind]::Absolute, [ref]$uri)) { return $null }
     if ($uri.Scheme -ne 'https' -or -not $uri.IsDefaultPort -or $uri.UserInfo) { return $null }
+    Update-FetchRules
     foreach ($rule in $script:FetchRules) {
         if ($uri.Host -ieq $rule.host -and $uri.AbsolutePath -cmatch $rule.path) { return $rule }
     }
@@ -74,7 +72,7 @@ function Start-VaultFetch {
     }
 
     if (-not $script:FetchPool) {
-        $script:FetchPool = [runspacefactory]::CreateRunspacePool(1, 4)
+        $script:FetchPool = [runspacefactory]::CreateRunspacePool(1, 10)
         $script:FetchPool.Open()
         $script:FetchWorker = Get-Content -LiteralPath (Join-Path (Join-Path $ScriptDir 'server') 'fetch-worker.ps1') -Raw -Encoding UTF8
     }
@@ -95,7 +93,7 @@ function Start-VaultFetch {
 # Handapparat, Text und Werkverzeichnis liegen als eigene JSON-Dateien im
 # synchronisierten Ordner. Der Inhalt wird unverändert gespeichert. Die Revision
 # verhindert, dass ein zweites Fenster oder Gerät einen neueren Stand überschreibt.
-$script:VaultDocumentNames = @('handapparat', 'text', 'werke', 'vorlagen')
+$script:VaultDocumentNames = @('handapparat', 'text', 'werke', 'personen', 'vorlagen')
 
 function Get-VaultDocumentFolder {
     param([string]$Scope)
@@ -243,6 +241,23 @@ function Get-CitableItems {
 
 # --- Routen ----------------------------------------------------------------
 # Gibt $true zurück, wenn die Anfrage hier beantwortet wurde.
+# --- Treffer bewerten ------------------------------------------------------
+# Die Oberfläche fragt weitere Kataloge gleichzeitig ab. Relevanz und Einordnung
+# rechnet hier derselbe Code wie bei den übrigen Katalogen.
+function Get-ScoredResults {
+    param($Body)
+    $request = New-ResearchRequest (Get-BodyValue $Body 'request' $null)
+    $projectId = "$(Get-BodyValue $Body 'projekt')"
+    $project = $null
+    if ($projectId -match '^[a-f0-9]{32}$') { $project = Get-ProjectById $projectId; Ensure-ProjectModel $project }
+    $results = foreach ($r in @(Get-BodyValue $Body 'results' @()) | Select-Object -First 600) {
+        $value = @{}
+        foreach ($property in $r.PSObject.Properties) { $value[$property.Name] = $property.Value }
+        New-NormalizedResearchResult -Provider "$($value.provider)" -ProviderRecordId "$($value.recordId)" -Title "$($value.title)" -Authors @($value.authors | Where-Object { $_ }) -PublicationYear "$($value.year)" -PublicationType "$($value.type)" -Abstract "$($value.abstract)" -Keywords @($value.keywords | Where-Object { $_ }) -Language "$($value.language)" -Doi "$($value.doi)" -Isbn @($value.isbn | Where-Object { $_ }) -Issn @($value.issn | Where-Object { $_ }) -SourceUrl "$($value.sourceUrl)" -FulltextUrl "$($value.fulltextUrl)" -OpenAccessStatus $(if ($value.oa) { "$($value.oa)" } else { 'unknown' }) -Publisher "$($value.publisher)" -PublicationTitle "$($value.container)" -Volume "$($value.volume)" -Issue "$($value.issue)" -Pages "$($value.pages)" -Place "$($value.place)" -SourceYear "$($value.sourceYear)"
+    }
+    return @(Merge-NormalizedResearchResults @($results) | Where-Object { Test-ResearchResultFilter $_ $request } | ForEach-Object { Add-ResearchClassification (Add-ResearchRelevance $_ $project $request) $project })
+}
+
 function Invoke-VaultExtension {
     param($Context, [string]$Path, [string]$Method)
     if ($Path -eq '/api/fetch' -and $Method -eq 'POST') {
@@ -251,6 +266,10 @@ function Invoke-VaultExtension {
     }
     if ($Path -match '^/api/dokumente/([a-z0-9]+)/([a-z]+)(?:/(liste|\d{8}-\d{6}))?$') {
         Handle-VaultDocument $Context $Method $matches[1] $matches[2] "$($matches[3])"
+        return $true
+    }
+    if ($Path -eq '/api/recherche/bewerten' -and $Method -eq 'POST') {
+        Send-Json $Context @{ results = @(Get-ScoredResults (Read-JsonBody $Context.Request)) }
         return $true
     }
     if ($Path -eq '/api/zotero/zitierbar' -and $Method -eq 'GET') {

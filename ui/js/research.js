@@ -3,11 +3,12 @@ import { $, $$, area, copy, count, dialog, download, esc, fail, field, fileName,
 import { api } from "./net.js";
 import { loadMaterial, patchProject, projectById, state, vaultDocument } from "./store.js";
 import { archiveSources, linkedArchives, requestLetters } from "./archives.js";
-import { clean, emptyPerson, fullName, nameVariants, splitName, surnames } from "./names.js";
+import { clean, emptyPerson, fold, fullName, nameVariants, splitName, surnames } from "./names.js";
 import { dedupe, findAuthors, typeNames, workSources, worksCsv } from "./works.js";
 import { collectJournal, journalFromFiles, knownJournals, natural, readJournalInput, register, searchThulbJournals } from "./journals.js";
 import { indexMaterial, searchSuggestions } from "./smart.js";
 import { evidence, newItem, openItem, originLine, take } from "./material.js";
+import { catalogs as moreCatalogs, elsewhere, groups, plainQuery, searchCatalogs } from "./catalogs.js";
 
 export const modes = { literatur: "Literatur", personen: "Person in Archiven", werke: "Werke einer Person", zeitschriften: "Zeitschriften" };
 // Suchstände überleben den Wechsel zwischen den Reitern.
@@ -34,69 +35,109 @@ export const toItem = (r) => ({
   container: r.publicationTitle || "", volume: r.volume || "", issue: r.issue || "", pages: r.pages || "", place: r.place || "", publisher: r.publisher || "", language: r.language || "", abstract: r.abstract || "", status: "offen", provenance: { sourceName: (r.providers || [r.provider]).join(", "), retrievedAt: r.retrievedAt || new Date().toISOString(), query: "" }
 });
 
+/** Kataloge des lokalen Servers und die gleichzeitig abgefragten in einer Liste. */
+const allCatalogs = () => [...state.providers.map((p) => ({ ...p, server: true, group: ["crossref", "openalex", "jstor", "base"].includes(p.id) ? groups[1] : ["dta", "ddb", "europeana"].includes(p.id) ? groups[2] : groups[0] })), ...moreCatalogs.map((c) => ({ ...c, enabled: true }))];
+const chosen = () => { try { return JSON.parse(localStorage.getItem("vault.katalogwahl")) || {}; } catch { return {}; } };
+
+/** Gleiche Titel aus mehreren Katalogen zusammenlegen. */
+export function mergeHits(old, fresh) {
+  const keys = new Map(), keysOf = (x) => ["i" + x.resultId, x.doi && "d" + x.doi.toLowerCase(), "t" + fold(x.title).slice(0, 90) + "|" + x.publicationYear + "|" + fold(splitName(x.authors?.[0] || "").lastName)].filter(Boolean);
+  const list = [...old]; list.forEach((x) => keysOf(x).forEach((k) => keys.set(k, x)));
+  for (const x of fresh) {
+    const same = keysOf(x).map((k) => keys.get(k)).find(Boolean);
+    if (!same) { list.push(x); keysOf(x).forEach((k) => keys.set(k, x)); continue; }
+    same.providers = [...new Set([...(same.providers || [same.provider]), ...(x.providers || [x.provider])])];
+    for (const f of ["abstract", "doi", "sourceUrl", "fulltextUrl", "publisher", "place", "publicationTitle", "volume", "issue", "pages", "language"]) if (!same[f] && x[f]) same[f] = x[f];
+    for (const f of ["isbn", "issn", "keywords"]) same[f] = [...new Set([...(same[f] || []), ...(x[f] || [])])];
+    if (x.openAccessStatus === "open") same.openAccessStatus = "open";
+    if ((x.relevance?.score || 0) > (same.relevance?.score || 0)) same.relevance = x.relevance;
+  }
+  return list;
+}
+
 function literature(root, context, preset) {
   const { projectId, project } = context;
-  const s = remember(projectId, "literatur", () => ({ request: null, response: null, filter: "", group: "", provider: "", sort: "relevance", busy: false, off: new Set(JSON.parse(localStorage.getItem("vault.kataloge") || "[]")) }));
-  const active = () => state.providers.filter((p) => p.enabled && !s.off.has(p.id));
+  const s = remember(projectId, "literatur", () => ({ request: null, response: null, filter: "", group: "", provider: "", sort: "relevance", busy: false, shown: 60, run: 0, waiting: new Set(), stop: null }));
+  const active = () => { const want = chosen(); return allCatalogs().filter((p) => p.enabled && (want[p.id] ?? !p.off)); };
   const r = s.request || {};
   root.innerHTML = '<form class="search-form"><div class="search-line">' + icon("search") + '<input name="query" type="search" value="' + esc(preset || r.query || "") + '" placeholder="Thema, Titel, Name oder DOI" aria-label="Suchbegriffe" autocomplete="off"><button class="btn" type="submit">Suchen</button></div><div class="search-under"><button type="button" class="link" data-catalogs></button><details class="inline-details"><summary>Genauer suchen</summary><div class="grid-4">' + field("Titel", "title", r.title) + field("Autor:in", "author", r.author) + field("Jahr von", "fromYear", r.fromYear, 'inputmode="numeric"') + field("bis", "toYear", r.toYear, 'inputmode="numeric"') + field("Schlagwort", "keywords", r.keywords) + field("ISBN", "isbn", r.isbn) + field("Sprache", "language", r.language, 'placeholder="de, en"') + "</div></details></div></form>" + '<div class="chips" data-chips></div><div class="results" aria-live="polite"></div>';
   const form = $("form", root), out = $(".results", root), chips = $("[data-chips]", root), catalogs = $("[data-catalogs]", root);
-  const drawCatalogs = () => { const n = active().length, all = state.providers.filter((p) => p.enabled).length; catalogs.textContent = !all ? "Kataloge werden geladen" : n === all ? "Alle " + all + " Kataloge" : n + " von " + all + " Katalogen"; };
+  const drawCatalogs = () => { const n = active().length, all = allCatalogs().filter((p) => p.enabled).length; catalogs.textContent = !all ? "Kataloge werden geladen" : n === all ? "Alle " + all + " Kataloge" : n + " von " + all + " Katalogen"; };
   const drawChips = () => {
     const saved = project?.savedResearchSearches || [];
     chips.innerHTML = (s.response || !project ? "" : searchSuggestions(project).map((t) => '<button type="button" class="chip" data-q="' + esc(t) + '">' + esc(t) + "</button>").join("")) + saved.map((e) => '<button type="button" class="chip saved" data-saved="' + esc(e.id) + '" title="Gespeicherte Suche">' + esc(e.label) + "</button>").join("");
   };
   drawCatalogs(); drawChips();
   catalogs.onclick = () => dialog({
-    title: "Kataloge", intro: "Die Auswahl gilt für alle Projekte.", actions: [["Übernehmen", "ok"]],
-    body: '<div class="check-list">' + state.providers.map((p) => (p.enabled ? '<label><input type="checkbox" name="' + esc(p.id) + '"' + (s.off.has(p.id) ? "" : " checked") + "><span><strong>" + esc(p.name) + "</strong></span></label>" : '<div class="unavailable"><strong>' + esc(p.name) + "</strong><small>" + esc(p.message) + '</small><a target="_blank" rel="noreferrer" href="' + href(p.searchUrl) + '">Dort suchen</a></div>')).join("") + "</div>",
-    submit: (data) => { s.off = new Set(state.providers.filter((p) => p.enabled && !data[p.id]).map((p) => p.id)); if (!active().length) { toast("Mindestens ein Katalog muss aktiv sein.", { error: true }); s.off.clear(); return false; } localStorage.setItem("vault.kataloge", JSON.stringify([...s.off])); drawCatalogs(); }
+    title: "Kataloge", wide: true, intro: "Die Auswahl gilt für alle Projekte.", actions: [["Übernehmen", "ok"]],
+    body: groups.map((g) => '<fieldset class="catalog-group"><legend>' + esc(g) + '</legend><div class="check-list two">' + allCatalogs().filter((p) => p.group === g && p.enabled).map((p) => '<label><input type="checkbox" name="' + esc(p.id) + '"' + (active().some((a) => a.id === p.id) ? " checked" : "") + "><span><strong>" + esc(p.name) + "</strong>" + (p.about ? "<small>" + esc(p.about) + "</small>" : "") + "</span></label>").join("") + "</div></fieldset>").join("") +
+      "<details><summary>Kataloge mit eigenem Zugang</summary>" + allCatalogs().filter((p) => !p.enabled).map((p) => '<div class="unavailable"><strong>' + esc(p.name) + "</strong><small>" + esc(p.message) + '</small><a target="_blank" rel="noreferrer" href="' + href(p.searchUrl) + '">Dort suchen</a></div>').join("") + "</details>",
+    submit: (data) => { const want = Object.fromEntries(allCatalogs().filter((p) => p.enabled).map((p) => [p.id, Boolean(data[p.id])])); if (!Object.values(want).some(Boolean)) { toast("Mindestens ein Katalog muss aktiv sein.", { error: true }); return false; } localStorage.setItem("vault.katalogwahl", JSON.stringify(want)); drawCatalogs(); }
   });
 
+  /** Alle Kataloge zugleich. Treffer erscheinen, sobald ein Katalog antwortet. */
   const search = async (more = false) => {
-    const data = Object.fromEntries(new FormData(form));
-    const request = more ? { ...s.request, offset: (s.request.offset || 0) + 50 } : { ...data, limit: 50, offset: 0, providers: active().map((p) => p.id) };
+    const data = Object.fromEntries(new FormData(form)), list = active();
+    const request = more ? { ...s.request, offset: (s.request.offset || 0) + 25 } : { ...data, limit: 25, offset: 0 };
     if (!more && /^\s*(https?:\/\/(dx\.)?doi\.org\/)?10\.\d{4,}\/\S+\s*$/.test(request.query)) request.doi = request.query.trim();
     if (!Object.entries(request).some(([k, v]) => ["query", "title", "author", "keywords", "isbn"].includes(k) && v)) { form.elements.query.focus(); return; }
-    s.busy = true; draw();
-    try {
-      const response = await api(projectId ? "/api/projects/" + projectId + "/research/search" : "/api/research/search", { method: "POST", body: request });
-      const seen = new Map([...(more ? s.response.results : []), ...response.results].map((x) => [x.resultId, x]));
-      s.response = { ...response, results: [...seen.values()] }; s.request = request;
-      if (!more) { s.filter = ""; s.group = ""; s.provider = ""; }
-    } finally { s.busy = false; draw(); drawChips(); }
+    s.stop?.abort(); s.stop = new AbortController();
+    const signal = s.stop.signal, mine = (s.run += 1);
+    s.request = request; s.busy = true; s.waiting = new Set(list.map((c) => c.id)); s.total = list.length;
+    s.response = more ? { ...s.response, errors: [], hasMore: false } : { results: [], errors: [], hasMore: false };
+    if (!more) Object.assign(s, { filter: "", group: "", provider: "", shown: 60 });
+    draw();
+    const done = (id, { total = 0, n = 0, error } = {}) => { if (mine !== s.run) return; s.waiting.delete(id); if (error) s.response.errors.push({ provider: id, message: error }); else if (total > request.offset + n) s.response.hasMore = true; };
+    const add = (hits) => { if (mine !== s.run) return; s.response.results = mergeHits(s.response.results, hits).sort((a, b) => (b.relevance?.score || 0) - (a.relevance?.score || 0)); current().redraw(); };
+    let buffer = [], scoring = Promise.resolve();
+    // Relevanz und Einordnung rechnet der Server, gebündelt statt je Katalog.
+    const score = () => { scoring = scoring.then(async () => { const part = buffer; buffer = []; if (!part.length || mine !== s.run) return; const r = await api("/api/recherche/bewerten", { method: "POST", body: { projekt: projectId || "", request: { ...request, limit: 100 }, results: part }, signal }); add(r.results); }).catch((error) => { if (error.name !== "AbortError") fail(error); }); return scoring; };
+    let timer = 0;
+    const outside = searchCatalogs(list.filter((c) => !c.server), request, { limit: 25, offset: request.offset, signal, onDone: (c, r) => { done(c.id, { total: r.total, n: r.items?.length, error: r.error }); if (r.items) buffer.push(...r.items); clearTimeout(timer); timer = setTimeout(score, 250); current().redraw(); } });
+    const inside = (async () => {
+      for (const c of list.filter((x) => x.server)) {
+        if (signal.aborted) return;
+        try { const r = await api(projectId ? "/api/projects/" + projectId + "/research/search" : "/api/research/search", { method: "POST", signal, body: { ...request, providers: [c.id] } }); done(c.id, { total: r.totalAvailable, n: r.results.length, error: r.errors?.[0]?.message }); add(r.results); } catch (error) { if (error.name === "AbortError") return; done(c.id, { error: error.message }); }
+      }
+    })();
+    await Promise.all([outside, inside]); clearTimeout(timer); await score();
+    if (mine === s.run) { s.busy = false; s.waiting.clear(); current().redraw(); drawChips(); }
   };
+  // Nach einem Reiterwechsel zeichnet die neue Ansicht, nicht die alte.
+  s.view = context; const current = () => s.view;
 
   const draw = context.redraw = () => {
-    if (s.busy && !s.response) { out.innerHTML = spinner(active().length + " Kataloge werden durchsucht"); return; }
     if (!s.response) { out.innerHTML = projectId ? "" : '<p class="soft">Ohne Projekt landen übernommene Titel auf der Merkliste. Von dort lassen sie sich später zuordnen.</p>'; return; }
     const all = s.response.results, q = s.filter.toLowerCase();
     const category = (x) => x.classification?.category || "unclear";
     const providers = [...new Set(all.flatMap((x) => x.providers || [x.provider]))].sort();
-    const names = Object.fromEntries(state.providers.map((p) => [p.id, p.name]));
+    const names = Object.fromEntries(allCatalogs().map((p) => [p.id, p.name])), found = (p) => all.filter((x) => (x.providers || [x.provider]).includes(p)).length;
     let shown = all.filter((x) => (!q || (x.title + " " + (x.authors || []).join(" ")).toLowerCase().includes(q)) && (!s.group || category(x) === s.group) && (!s.provider || (x.providers || [x.provider]).includes(s.provider)));
     const by = { "year-desc": (a, b) => (b.publicationYear || 0) - (a.publicationYear || 0), "year-asc": (a, b) => (a.publicationYear || 9999) - (b.publicationYear || 9999), title: (a, b) => a.title.localeCompare(b.title, "de") }[s.sort];
     if (by) shown = [...shown].sort(by);
     const n = (g) => all.filter((x) => category(x) === g).length;
     const errors = s.response.errors || [];
     const focused = document.activeElement?.name === "filter" ? document.activeElement.selectionStart : null;
-    out.innerHTML = '<div class="toolbar"><input name="filter" type="search" value="' + esc(s.filter) + '" placeholder="In den Treffern filtern" aria-label="Treffer filtern">' +
+    const running = s.busy ? '<div class="progress" role="status"><span>' + (s.total - s.waiting.size) + " von " + s.total + " Katalogen haben geantwortet" + (s.waiting.size && s.waiting.size < 5 ? ", es fehlen " + esc([...s.waiting].map((id) => names[id] || id).join(", ")) : "") + '</span><i><b style="width:' + (100 * (s.total - s.waiting.size)) / s.total + '%"></b></i><button type="button" class="link" data-stop>Anhalten</button></div>' : "";
+    if (s.busy && !all.length) { out.innerHTML = running; return; }
+    out.innerHTML = running + '<div class="toolbar"><input name="filter" type="search" value="' + esc(s.filter) + '" placeholder="In den Treffern filtern" aria-label="Treffer filtern">' +
       (projectId ? '<div class="mini-tabs" role="group" aria-label="Einordnung">' + [["", "Alle " + all.length], ["source", "Quellen " + n("source")], ["literature", "Literatur " + n("literature")], ["unclear", "Offen " + n("unclear")]].map(([k, v]) => '<button type="button" data-group="' + k + '" aria-pressed="' + (s.group === k) + '">' + v + "</button>").join("") + "</div>" : "") +
-      '<label class="inline">Katalog <select data-provider><option value="">alle</option>' + providers.map((p) => '<option value="' + esc(p) + '"' + (s.provider === p ? " selected" : "") + ">" + esc(names[p] || p) + "</option>").join("") + '</select></label><label class="inline">Sortiert nach <select data-sort>' + Object.entries({ relevance: "Relevanz", "year-desc": "Jahr, neueste zuerst", "year-asc": "Jahr, älteste zuerst", title: "Titel" }).map(([k, v]) => '<option value="' + k + '"' + (s.sort === k ? " selected" : "") + ">" + v + "</option>").join("") + '</select></label><button type="button" class="icon-btn" data-more-actions aria-label="Weitere Aktionen">' + icon("more") + "</button></div>" +
+      '<label class="inline">Katalog <select data-provider><option value="">alle</option>' + providers.map((p) => '<option value="' + esc(p) + '"' + (s.provider === p ? " selected" : "") + ">" + esc(names[p] || p) + " (" + found(p) + ")</option>").join("") + '</select></label><label class="inline">Sortiert nach <select data-sort>' + Object.entries({ relevance: "Relevanz", "year-desc": "Jahr, neueste zuerst", "year-asc": "Jahr, älteste zuerst", title: "Titel" }).map(([k, v]) => '<option value="' + k + '"' + (s.sort === k ? " selected" : "") + ">" + v + "</option>").join("") + '</select></label><button type="button" class="icon-btn" data-more-actions aria-label="Weitere Aktionen">' + icon("more") + "</button></div>" +
       (errors.length ? '<p class="note-line">' + icon("warn") + (errors.length === 1 ? "Ein Katalog hat" : errors.length + " Kataloge haben") + " nicht geantwortet: " + esc(errors.map((e) => names[e.provider] || e.provider).join(", ")) + '. <button type="button" class="link" data-errors>Einzelheiten</button></p>' : "") +
-      (s.busy ? spinner("Weitere Treffer werden geladen") : "") +
-      (shown.length ? shown.map((x) => {
+      (shown.length ? shown.slice(0, s.shown).map((x) => {
         const known = context.known(toItem(x)), score = x.relevance?.score;
         return '<article class="hit ' + category(x) + '" data-id="' + x.resultId + '"><div class="hit-main"><button type="button" class="work-link" data-detail>' + esc(x.title) + "</button><p>" + esc([(x.authors || []).slice(0, 4).map((n) => clean(n).replace(/[,;]+$/, "")).join("; ") + ((x.authors || []).length > 4 ? " u. a." : ""), x.publicationTitle, x.publicationYear].filter(Boolean).join(", ")) + '</p><p class="hit-meta">' + (score ? '<span class="meter" title="' + esc(x.relevance.label + ". Gemeinsame Begriffe: " + ((x.relevance.matchedTerms || []).join(", ") || "keine")) + '"><i style="width:' + Math.min(100, score) + '%"></i></span>' : "") + "<span>" + esc((x.providers || [x.provider]).map((p) => names[p] || p).join(", ")) + "</span>" + (x.openAccessStatus === "open" ? '<span class="open-access">frei zugänglich</span>' : "") + "</p></div>" +
           (projectId ? '<div class="sort-as" role="group" aria-label="Einordnen als"><button type="button" data-as="source" aria-pressed="' + (category(x) === "source") + '">Quelle</button><button type="button" data-as="literature" aria-pressed="' + (category(x) === "literature") + '">Literatur</button></div>' : "") +
           '<div class="hit-actions">' + takeButton(known, "data-take") + (x.sourceUrl || x.fulltextUrl ? '<a class="icon-btn" target="_blank" rel="noreferrer" href="' + href(x.fulltextUrl || x.sourceUrl) + '" aria-label="Original öffnen" title="Original öffnen">' + icon("open") + "</a>" : "") + "</div></article>";
       }).join("") : '<p class="soft">' + (all.length ? "Kein Treffer passt zu den Filtern." : "Keine Treffer. Weniger oder allgemeinere Begriffe helfen oft weiter.") + "</p>") +
-      (s.response.hasMore && !s.busy ? '<div class="btn-row center"><button type="button" class="btn plain" data-next>Weitere Treffer laden</button></div>' : "");
+      (shown.length > s.shown ? '<div class="btn-row center"><button type="button" class="btn plain" data-show>' + (shown.length - s.shown) + " weitere anzeigen</button></div>" : "") +
+      (s.response.hasMore && !s.busy && shown.length <= s.shown ? '<div class="btn-row center"><button type="button" class="btn plain" data-next>Mehr aus den Katalogen laden</button></div>' : "") +
+      '<details class="inline-details elsewhere"><summary>Auch hier suchen</summary><div class="chips">' + elsewhere.map(([name, link]) => '<a class="chip" target="_blank" rel="noreferrer" href="' + href(link(plainQuery(s.request))) + '">' + esc(name) + "</a>").join("") + "</div></details>";
     if (focused !== null) { const input = $("[name=filter]", out); input.focus(); input.setSelectionRange(focused, focused); }
   };
   draw();
 
-  form.onsubmit = (e) => { e.preventDefault(); s.response = null; search().catch(fail); };
+  form.onsubmit = (e) => { e.preventDefault(); search().catch(fail); };
   chips.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.q) form.elements.query.value = b.dataset.q;
@@ -109,7 +150,9 @@ function literature(root, context, preset) {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.group !== undefined) { s.group = b.dataset.group; return draw(); }
     if (b.matches("[data-next]")) return search(true).catch(fail);
-    if (b.matches("[data-errors]")) return dialog({ title: "Nicht erreichte Kataloge", body: s.response.errors.map((x) => "<p><strong>" + esc(x.provider) + "</strong><br>" + esc(x.message) + "</p>").join("") });
+    if (b.matches("[data-show]")) { s.shown += 100; return draw(); }
+    if (b.matches("[data-stop]")) { s.run += 1; s.stop?.abort(); s.busy = false; return draw(); }
+    if (b.matches("[data-errors]")) return dialog({ title: "Nicht erreichte Kataloge", body: s.response.errors.map((x) => "<p><strong>" + esc(allCatalogs().find((c) => c.id === x.provider)?.name || x.provider) + "</strong><br>" + esc(x.message) + "</p>").join("") });
     if (b.matches("[data-more-actions]")) return menu(b, [...(projectId ? [["Diese Suche speichern", () => dialog({ title: "Suche speichern", body: field("Name", "label", s.request.query || s.request.title, "required autofocus"), actions: [["Speichern", "ok"]], submit: async (d) => { await api("/api/projects/" + projectId + "/research/saved-searches", { method: "POST", body: { label: d.label, request: s.request } }); project.savedResearchSearches = await api("/api/projects/" + projectId + "/research/saved-searches"); drawChips(); toast("Suche gespeichert."); } })], ["Relevanz einstellen", () => relevance(project)]] : []), ["Treffer als Tabelle (CSV)", () => download("Treffer-" + fileName(s.request.query) + ".csv", worksCsv(s.response.results.map((x) => ({ ...toItem(x), sources: x.providers || [] }))), "text/csv")]]);
     const row = b.closest("[data-id]"), x = row && s.response.results.find((y) => y.resultId === row.dataset.id);
     if (!x) return;
@@ -169,7 +212,7 @@ function persons(root, context, preset) {
     }));
   };
   const draw = context.redraw = () => {
-    if (!s.runs) { out.innerHTML = '<p class="soft">Durchsucht ' + archiveSources.length + " Archivportale auf einmal, darunter Archivportal-D und die NSDAP-Mitgliederkartei. Ein Treffer heißt noch nicht, dass es dieselbe Person ist.</p>"; return; }
+    if (!s.runs) { out.innerHTML = '<p class="soft">Durchsucht ' + archiveSources.length + " Bestände auf einmal, darunter Archivportal-D, Kalliope, Germania Sacra und die NSDAP-Mitgliederkartei. Ein Treffer heißt noch nicht, dass es dieselbe Person ist.</p>"; return; }
     const top = document.activeElement?.closest?.("[data-source]")?.dataset.source;
     const answered = s.runs.filter((r) => r.hits.length || r.state === "läuft" || r.state === "fehler"), empty = s.runs.filter((r) => r.state === "fertig" && !r.hits.length), locked = s.runs.filter((r) => r.state === "schlüssel");
     // Sind alle Antworten da, stehen Quellen mit den besten Belegen oben.
@@ -182,7 +225,7 @@ function persons(root, context, preset) {
         (r.hits.length > list.length ? '<button type="button" class="link" data-all>Alle ' + r.hits.length + " zeigen</button>" : "") + "</section>";
     }).join("") + (empty.length ? '<p class="soft">Ohne Treffer: ' + esc(empty.map((r) => r.source.name).join(", ")) + ".</p>" : "") +
       (locked.length ? '<p class="note-line">' + esc(locked.map((r) => r.source.name).join(" und ")) + (locked.length === 1 ? " braucht" : " brauchen") + ' einen kostenlosen API-Schlüssel. <button type="button" class="link" data-settings>Schlüssel eintragen</button></p>' : "") +
-      '<section class="elsewhere"><header><h2>Selbst nachsehen</h2></header><p class="soft">Diese Datenbanken haben keine offene Schnittstelle. Was Sie dort finden, tragen Sie mit einem Klick ein.</p><ul>' + linkedArchives.map((a) => '<li><a target="_blank" rel="noreferrer" href="' + href(a.link(p)) + '">' + esc(a.name) + "</a><small>" + esc(a.about) + (a.filled ? "" : ". Name dort eingeben") + '</small><button type="button" class="link" data-manual="' + a.id + '">Fund eintragen</button></li>').join("") + '</ul><div class="btn-row"><button type="button" class="btn plain" data-letters>Anfrage an ein Archiv schreiben</button></div></section>';
+      '<section class="elsewhere"><header><h2>Selbst nachsehen</h2></header><p class="soft">Diese Datenbanken haben keine offene Schnittstelle. Was Sie dort finden, tragen Sie mit einem Klick ein.</p><ul>' + linkedArchives.map((a) => (a.group ? '</ul><h3>' + esc(a.group) + "</h3><ul>" : "") + '<li><a target="_blank" rel="noreferrer" href="' + href(a.link(p)) + '">' + esc(a.name) + "</a><small>" + esc(a.about) + (a.filled ? "" : ". Name dort eingeben") + '</small><button type="button" class="link" data-manual="' + a.id + '">Fund eintragen</button></li>').join("") + '</ul><div class="btn-row"><button type="button" class="btn plain" data-letters>Anfrage an ein Archiv schreiben</button></div></section>';
     if (top) $('[data-source="' + top + '"] button', out)?.focus({ preventScroll: true });
   };
   draw();
