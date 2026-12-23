@@ -1,14 +1,22 @@
-﻿function ConvertTo-DnbCql {
+﻿# woe="a b" sucht bei der DNB die feste Wortfolge. Jedes Wort wird deshalb
+# einzeln verlangt; nur Text in Anführungszeichen bleibt zusammen.
+function ConvertTo-DnbCql {
     param($Request)
-    $query = (Get-ResearchQueryText $Request) -replace '"', ''
-    if ([string]::IsNullOrWhiteSpace($query)) { return "" }
-    $tokens = $query -split '(?i)\s+(AND|OR|NOT)\s+'
-    $operators = [regex]::Matches($query, '(?i)\s+(AND|OR|NOT)\s+') | ForEach-Object { $_.Groups[1].Value.ToUpperInvariant() }
     $parts = @()
-    for ($index = 0; $index -lt $tokens.Count; $index++) {
-        if ($index -gt 0) { $parts += $operators[$index - 1] }
-        $term = "$($tokens[$index])".Trim()
-        if ($term) { $parts += ('woe="' + ($term -replace '"', '') + '"') }
+    $operator = ''
+    foreach ($match in [regex]::Matches((Get-ResearchQueryText $Request), '"[^"]+"|[^\s"]+')) {
+        $term = $match.Value
+        if ($term -match '^(AND|OR|NOT|UND|ODER)$' -and $term -ceq $term.ToUpperInvariant()) {
+            $operator = switch ($term) { 'UND' { 'AND' } 'ODER' { 'OR' } default { $term } }
+            continue
+        }
+        $term = $term.Replace('"', '').Replace('\', '').Trim()
+        if ($term -notmatch '[\p{L}\p{N}]') { continue }
+        if ($term -match '^-(.+)$') { $term = $matches[1]; $operator = 'NOT' }
+        if ($parts.Count) { $parts += $(if ($operator) { $operator } else { 'AND' }) }
+        elseif ($operator -eq 'NOT') { $operator = ''; continue }
+        $parts += 'woe="' + $term + '"'
+        $operator = ''
     }
     return ($parts -join ' ')
 }
