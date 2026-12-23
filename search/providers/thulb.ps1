@@ -30,8 +30,8 @@ function Get-ThulbPicaPeople {
     $people = @()
     foreach ($tag in @('028A', '028B', '028C')) {
         foreach ($field in @($Record.SelectNodes("./pica:datafield[@tag='$tag']", $Manager))) {
-            $family = @($field.SelectNodes('./pica:subfield[@code="A"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
-            $given = @($field.SelectNodes('./pica:subfield[@code="D"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
+            $family = @($field.SelectNodes('./pica:subfield[@code="A" or @code="a"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
+            $given = @($field.SelectNodes('./pica:subfield[@code="D" or @code="d"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0]
             $name = @($family, $given | Where-Object { $_ }) -join ', '
             if (-not $name) { $name = @($field.SelectNodes('./pica:subfield[@code="a"]', $Manager) | ForEach-Object { "$($_.InnerText)".Trim() } | Where-Object { $_ })[0] }
             if ($name) { $people += $name }
