@@ -254,7 +254,8 @@ function New-NormalizedResearchResult {
         [string]$PublicationType = "", [string]$Abstract = "", [string[]]$Keywords = @(), [string]$Language = "",
         [string]$Doi = "", [string[]]$Isbn = @(), [string[]]$Issn = @(), [string]$SourceUrl = "", [string]$FulltextUrl = "",
         [string]$OpenAccessStatus = "unknown", [string]$Publisher = "", [string]$Availability = "nicht ermittelt",
-        [string]$SourceYear = "", [string]$SourceDate = ""
+        [string]$SourceYear = "", [string]$SourceDate = "",
+        [string]$PublicationTitle = "", [string]$Volume = "", [string]$Issue = "", [string]$Pages = "", [string]$Place = ""
     )
     $Title = Repair-ResearchTextEncoding $Title
     $Authors = @($Authors | ForEach-Object { Repair-ResearchTextEncoding "$_" })
@@ -263,7 +264,9 @@ function New-NormalizedResearchResult {
     $Keywords = @($Keywords | ForEach-Object { Repair-ResearchTextEncoding "$_" })
     $Language = Repair-ResearchTextEncoding $Language
     $Doi = Repair-ResearchTextEncoding $Doi
-    $Isbn = @($Isbn | ForEach-Object { Repair-ResearchTextEncoding "$_" })
+    # Kataloge schreiben ins ISBN-Feld auch Einband oder Preis. Nur echte Nummern
+    # zählen, sonst gelten verschiedene Titel als derselbe.
+    $Isbn = @($Isbn | ForEach-Object { if (("$_" -replace '[\s-]', '') -match '(?<![0-9])((?:97[89])?[0-9]{9}[0-9Xx])(?![0-9Xx])') { $matches[1].ToUpperInvariant() } } | Select-Object -Unique)
     $Issn = @($Issn | ForEach-Object { Repair-ResearchTextEncoding "$_" })
     $SourceUrl = Repair-ResearchTextEncoding $SourceUrl
     $FulltextUrl = Repair-ResearchTextEncoding $FulltextUrl
@@ -282,6 +285,7 @@ function New-NormalizedResearchResult {
         publicationYear = "$PublicationYear"; publicationType = "$PublicationType"; abstract = ConvertFrom-ResearchHtml $Abstract; keywords = @($Keywords | Where-Object { "$_".Trim() } | Select-Object -Unique)
         language = "$Language".Trim().ToLowerInvariant(); doi = $doiValue; isbn = @($Isbn | Where-Object { "$_".Trim() } | Select-Object -Unique); issn = @($Issn | Where-Object { "$_".Trim() } | Select-Object -Unique)
         sourceUrl = "$SourceUrl".Trim(); fulltextUrl = "$FulltextUrl".Trim(); openAccessStatus = "$OpenAccessStatus".Trim(); publisher = "$Publisher".Trim(); availability = "$Availability".Trim()
+        publicationTitle = (Repair-ResearchTextEncoding $PublicationTitle).Trim(); volume = "$Volume".Trim(); issue = "$Issue".Trim(); pages = "$Pages".Trim(); place = (Repair-ResearchTextEncoding $Place).Trim()
         # publicationYear is the bibliographic publication date. sourceYear/sourceDate
         # may only be populated when a provider explicitly reports an historical
         # document's creation date; they are never inferred from a title.
@@ -299,7 +303,7 @@ function Merge-NormalizedResearchResults {
         $existing = $merged[$key]
         $existing.providers = @($existing.providers + $result.providers | Select-Object -Unique)
         $existing.providerRecordIds = @($existing.providerRecordIds + $result.providerRecordIds)
-        foreach ($field in @("abstract", "language", "doi", "sourceUrl", "fulltextUrl", "publisher")) {
+        foreach ($field in @("abstract", "language", "doi", "sourceUrl", "fulltextUrl", "publisher", "publicationTitle", "volume", "issue", "pages", "place")) {
             if (-not "$($existing.$field)".Trim() -and "$($result.$field)".Trim()) { $existing.$field = $result.$field }
         }
         foreach ($field in @("authors", "keywords", "isbn", "issn")) { $existing.$field = @($existing.$field + $result.$field | Where-Object { "$_".Trim() } | Select-Object -Unique) }

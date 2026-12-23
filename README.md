@@ -1,15 +1,19 @@
 # LiteratureVault
 
-![Übersicht mit drei Beispielprojekten](docs/screenshots/uebersicht.png)
+![Projektübersicht mit nächstem Schritt und Verlauf](docs/screenshots/uebersicht.png)
 
-LiteratureVault verbindet Ihre Forschungsprojekte, Zotero und einen lokalen
-WebDAV-Speicher. Literatur, Quellen, Aufgaben und Projektordner bleiben dabei
+LiteratureVault führt eine Forschungsarbeit von der ersten Suche bis zum
+fertigen Text: Literatur und Archivalien finden, im Handapparat sammeln, in
+Zotero ablegen, schreiben und dabei direkt zitieren. Texte, Quellen, Aufgaben
+und Projektordner bleiben
 auf Ihrem Rechner bzw. in Ihrem bereits synchronisierten Cloud-Ordner – nicht
 in GitHub und nicht in Git LFS.
 
 > **Beta (Version 0.5.0).** Die Fassung ohne Docker wurde unter Linux
 > gestartet und getestet (WebDAV, Oberfläche, Projekte), unter Windows und
-> macOS steht ein vollständiger Durchlauf noch aus.
+> macOS steht ein vollständiger Durchlauf noch aus. Archivsuche und Schreiben
+> sind neu und bisher mit aufgezeichneten Archivantworten und einem simulierten
+> Zotero geprüft, noch nicht im Alltag.
 > Legen Sie vor dem ersten Einsatz eine Sicherung Ihrer Zotero-Bibliothek an
 > und melden Sie Fehler unter
 > [Issues](https://github.com/Datenflix007/LiteratureVault/issues).
@@ -56,9 +60,9 @@ Webseiten werden mit 403 abgewiesen, damit keine fremde Seite Projekte ändern
 oder mit dem GitHub-Token Issues anlegen kann. Weitere Origins lassen sich in
 `.env` unter `VAULT_ALLOWED_ORIGINS` (kommagetrennt) freigeben.
 
-### Lokaler Projekt-Graph
+### Verlauf der Projekte
 
-Der Projekt-Graph auf der Startseite zeigt **nicht** die GitHub- oder
+Der Verlauf auf der Startseite zeigt **nicht** die GitHub- oder
 Repository-Historie. Jede aktive Forschungsarbeit erhält eine eigene Farbe und
 eine Zeitlinie mit lokal gespeicherten Ereignissen, zum Beispiel Projektanlage,
 Aufgabenänderungen und Zotero-Verknüpfungen. Die Datenbank liegt im gewählten,
@@ -132,29 +136,141 @@ prüft beim Start und danach etwa alle 30 Sekunden, ob ein Abgleich ansteht.
 
 ![Projektordner und passende Zotero-Sammlung](docs/screenshots/03-ordnerstruktur.svg)
 
-### Literatur und Quellen recherchieren
+### Aufbau
 
-1. In der Übersicht oder im Projekt-Workspace einen Suchbegriff eingeben.
-2. Quellen aktivieren und die Trefferzahl wählen (25, 50 oder 100 pro Abruf).
-3. Die Liste bei Bedarf mit **Weitere Treffer laden** erweitern. Die Anzeige
-   nennt zusätzlich die von den Datenbanken gemeldete Gesamtzahl.
-4. Bereits geladene Treffer nach Titel, Autor:in, Jahr, Provider und Bereich
-   (Quellen, Literatur, Unklar) filtern und nach Relevanz, Titel, Autor:in,
-   Jahr oder Provider sortieren.
-5. **Details** zeigt die verfügbaren bibliografischen Metadaten; **Original**
-   öffnet den Nachweis beim jeweiligen Provider.
+Jedes Projekt hat fünf Reiter: **Überblick**, **Recherche**, **Material**,
+**Schreiben** und **Aufgaben**. Neben Recherche und Schreiben liegt der
+**Handapparat**, also alles, was Sie für dieses Projekt gesammelt haben. Gold
+markiert Quellen, Blau markiert Literatur. Der Überblick nennt den nächsten
+sinnvollen Schritt; der Vorschlag folgt festen Regeln aus dem Projektstand.
+**Strg+K** springt zu Projekten, Titeln und Befehlen.
 
-Aktiv recherchierbar sind OpenAlex, Crossref, die Deutsche Nationalbibliothek,
-der öffentliche ThULB-Jena-Katalog, K10plus/GVK, die Zeitschriftendatenbank
-(ZDB), die Elektronische Zeitschriftenbibliothek (EZB) und das Deutsche
-Textarchiv (DTA). K10plus, ZDB und EZB liefern Katalog- bzw.
-Zeitschriftennachweise; die EZB-Suche ist auf frei zugängliche Titel beschränkt.
-Das DTA ergänzt historische Volltexttreffer mit Link zum Original. JSTOR wird
-nicht gecrawlt: Sein XML Gateway setzt eine institutionelle
-Metasearch-Vereinbarung voraus. BASE, DDB und Europeana benötigen registrierte
-API-Zugänge; diese Quellen bleiben ohne lokale Konfiguration deaktiviert.
+### Literatur suchen
 
-![Projektsuche mit Relevanzwert und Einordnung](docs/screenshots/recherche-projekt.png)
+1. Unter **Recherche → Literatur** einen Suchbegriff eingeben. Ohne Projekt geht
+   das auch auf der Startseite.
+2. Treffer nach Quellen, Literatur und Offen, nach Katalog oder Text filtern.
+3. **Übernehmen** legt den Titel in den Handapparat, ein Klick auf den Titel
+   zeigt alle Angaben.
+
+Mehrere Kataloge werden gleichzeitig gefragt, die schnellen zuerst, und Treffer
+erscheinen laufend. Gleiche
+Titel aus mehreren Katalogen werden zusammengelegt.
+
+Unter dem Suchfeld steht, wo gesucht wird: **Empfohlen**, **Region**,
+**Deutschsprachig**, **International**, **Aufsätze**, **Alte Drucke** oder
+**Alles**. Ein Klick genügt. **Anpassen** öffnet die Liste aller Kataloge mit
+Suchfeld; was Sie dort ändern, bleibt als **Eigene Auswahl** gespeichert. Die
+Suche nach Archivalien und nach Personen funktioniert genauso.
+
+| Gruppe | Kataloge |
+| --- | --- |
+| Thüringen, Sachsen-Anhalt, Sachsen | ThULB Jena, Herzogin Anna Amalia Bibliothek, ULB Sachsen-Anhalt, UB Erfurt mit Forschungsbibliothek Gotha, Bauhaus-Universität Weimar, UB Magdeburg, SLUB Dresden |
+| Deutschland, Österreich, Schweiz | Deutsche Nationalbibliothek, K10plus/GVK, K10plus Südwest (SWB), ZDB, EZB, SUB Hamburg, UB Kiel, UB Greifswald, UB Rostock, Landesbibliothek Schwerin, Leibniz Bibliothek Hannover, Herzog August Bibliothek, SUB Göttingen, hbz-Verbund, Österreichische Nationalbibliothek, Österreichischer Verbund, swisscovery |
+| Europa | Oxford (Bodleian), National Library of Scotland, Norwegischer Verbund (BIBSYS), Nasjonalbiblioteket, LIBRIS, Koninklijke Bibliotheek, Bibliothèque nationale de France, SUDOC, Katalonischer Verbund (CCUC), SBN Italien, Biblioteka Narodowa |
+| Weltweit | Harvard Library, Princeton, University of Pennsylvania, Orbis Cascade Alliance, CiNii Japan, National Diet Library, Open Library |
+| Aufsätze und Forschung | OpenAlex, Crossref, OpenAIRE, Online Contents, DOAJ, DataCite, Zenodo, HAL, theses.fr, Digitale Bibliothek Thüringen, edoc HU Berlin, KOPS Konstanz, Helda Helsinki, Semantic Scholar |
+| Alte Drucke und Digitalisate | VD 17, VD 18, CERL Heritage of the Printed Book, IKAR (Landkarten), Wellcome Collection, Deutsches Textarchiv, Internet Archive, Wikisource |
+| Fachdatenbanken | Zenon (Archäologie), EconBiz (Wirtschaft), ERIC (Bildung), arXiv (Informatik), Europe PMC (Medizin), J-STAGE (Japan) |
+
+JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
+öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
+Suchwörtern im Browser.
+
+![Literatursuche mit Auswahl der Kataloge](docs/screenshots/recherche-auswahl.jpg)
+
+### Archivalien und Bilder zu einem Thema
+
+**Recherche → Archivalien und Bilder** fragt mit einem Ort oder Thema
+Archivportal-D, Kalliope, die Sammlungen der ThULB Jena (Collections@UrMEL),
+museum-digital, Deutsche Digitale Bibliothek, Wikimedia Commons, EHRI, das
+Schwedische Reichsarchiv, das schwedische Kulturerbe (K-samsök), Arachne, das
+Victoria and Albert Museum, das Smithsonian, das Cleveland Museum of Art, das
+Statens Museum for Kunst in Kopenhagen, Digital Commonwealth und die Bilder,
+Karten, Filme und Tonaufnahmen des Internet Archive. Mit
+eigenem Schlüssel kommen Europeana und NARA dazu. **Personen am Ort** listet
+Einträge von Open Archives zu einem Ortsnamen, für deutsche Orte vor allem aus
+der NSDAP-Mitgliederkartei. Orte gleichen Namens stehen dort zusammen, und ein
+Eintrag ist nur ein Hinweis auf die Karte.
+
+### In Zeitungen und Volltexten suchen
+
+**Recherche → Zeitungen und Volltexte** durchsucht 15 Bestände. Die Zahl hinter
+jedem Namen zeigt, wo es Treffer gibt.
+
+| Bestand | Inhalt |
+| --- | --- |
+| Deutschland | Deutsches Zeitungsportal, mit Verlauf und Ortsfilter |
+| Luxemburg | Luxemburger Wort, Escher Tageblatt und andere, nach Artikeln erschlossen |
+| Tschechien | Periodika der Nationalbibliothek Prag, darunter Bohemia |
+| Niederlande, Norwegen | Delpher und Nasjonalbiblioteket, auch deutsche Besatzungszeitungen |
+| Schulbücher | GEI-Digital, 1648 bis 1921 |
+| Börsenblatt, Gartenlaube, Textarchiv, Reichstag, Dingler | Korpora des DWDS |
+| Internet Archive | Volltext gescannter Bücher und Zeitschriften; der dortige Dienst fällt zeitweise aus |
+| Wikisource, deutsch und englisch | Lexika wie ADB, Pierer, Meyers und Encyclopædia Britannica 1911 |
+| Old Bailey | Londoner Strafprozesse, 1674 bis 1913 |
+
+Mehrere Wörter müssen auf derselben Seite oder im selben Text stehen, `"feste
+Wendung"` hält Wörter zusammen, `-Wort` schließt aus, `Wort*` steht für jede
+Endung. Beim deutschen Bestand zeigt ein Diagramm, wann ein Begriff vorkam, ein
+Klick darauf grenzt den Zeitraum ein. Übernommene Seiten werden als Zeitung
+zitiert:
+
+> Süddeutsche Zeitung (Stuttgart), 10.06.1929, S. 11
+
+Die Überschrift des Artikels kennt das deutsche Portal nicht. Tragen Sie sie im
+Handapparat als Titel ein, dann steht sie auch in der Fußnote. Die
+Texterkennung liest Fraktur oft falsch, und wie viele Zeitungen digitalisiert
+sind, schwankt stark: Der Verlauf ist ein Hinweis, keine Statistik.
+
+![Volltextsuche in Schulbüchern](docs/screenshots/recherche-volltexte.jpg)
+
+### Eine Person in Archiven suchen
+
+**Recherche → Person in Archiven** fragt mehrere Bestände gleichzeitig ab:
+Archivportal-D und Deutsche Digitale Bibliothek, Kalliope (Briefe und
+Nachlässe), Deutsches Zeitungsportal, museum-digital, Collections@UrMEL,
+Deutsche Biographie (Index von über hundert Projekten), Open Archives, PMB, Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
+Wikidata mit Stolpersteinen, Wikisource, Europeana, den NARA-Katalog und die
+NSDAP-Mitgliederkartei (NARA A3340). Weitere Datenbanken ohne freie
+Schnittstelle, etwa Arolsen Archives, invenio, Landesarchiv Sachsen-Anhalt und
+Deutsche Inschriften Online, werden als Link angeboten. Für schriftliche Anfragen
+entsteht aus denselben Angaben ein Brief.
+
+An jedem Fund steht, was für und was gegen dieselbe Person spricht, etwa ein
+abweichendes Geburtsdatum. Das ist eine Lesehilfe: Der Kartentext ist maschinell
+gelesen und fehlerhaft. Prüfen Sie jeden Fund am Original. Kein Treffer beweist
+nichts.
+
+![Personensuche mit Begründung je Fund](docs/screenshots/recherche-personen.png)
+
+### Werke einer Person und Zeitschriftenregister
+
+- **Werke einer Person** bestimmt zuerst die Person über die GND und stellt dann
+  aus DNB, Crossref und OpenAlex ein Werkverzeichnis ohne Dubletten zusammen.
+- **Zeitschriften** liest die Inhaltsverzeichnisse digitalisierter Bände der
+  UB Heidelberg oder der ThULB und macht daraus ein Register nach Autor:innen.
+
+Beide Bibliotheken lassen zeitweise nur Browser zu. LiteratureVault umgeht
+diese Prüfung nicht, sondern meldet sie. Sie können die Bandseiten dann selbst
+im Browser speichern und die Dateien einlesen.
+
+![Werkverzeichnis einer Person](docs/screenshots/recherche-werke.png)
+
+### Zugänge für Archive
+
+Die meisten Bestände brauchen keinen Schlüssel. Weitere tragen Sie unter
+**Einstellungen → Schlüssel für Archive und Kataloge** ein; sie stehen danach
+nur in der lokalen `.env`.
+
+| Dienst       | Woher                                      |
+| ------------ | ------------------------------------------ |
+| NARA-Katalog | per E-Mail an Catalog_API@nara.gov         |
+| Europeana    | https://pro.europeana.eu/page/get-api      |
+| OpenAlex     | https://openalex.org/settings/api          |
+
+This product uses the National Archives Catalog API but is not endorsed or
+certified by the National Archives and Records Administration.
 
 ### Quellen, Literatur und „Unklar“ einordnen
 
@@ -245,28 +361,100 @@ $$
 Die aufklappbare Begründung jeder Trefferkarte zeigt die tatsächlich
 gefundenen Begriffe, Feldwerte, verwendeten Gewichte und fehlenden Metadaten.
 
-### Treffer merken und nach Zotero übernehmen
+### Handapparat und Zotero
 
-1. Auf das Lesezeichen-Symbol eines Treffers klicken. Der Treffer landet in der
-   lokalen **Merkliste**.
-2. In der Merkliste das Zielprojekt auswählen.
-3. **Als Literatur** oder **Als Quelle** nach Zotero importieren wählen.
-4. In Zotero erscheint der Eintrag in der passenden Projekt-Untersammlung.
+Unter **Material** ergänzen Sie Signaturen und Notizen, setzen den Stand (zu
+prüfen, geprüft, verworfen) und lassen fehlende Angaben über DOI oder ISBN
+nachschlagen. Von hier legen Sie Titel in Zotero ab, einzeln oder alle auf
+einmal. Archivalien behalten dabei Archiv, Signatur und Abrufdatum. Vorhandene
+Einträge werden an DOI oder Signatur erkannt und wiederverwendet. Geschützte
+PDFs werden nicht heruntergeladen.
 
-Beim Import werden verfügbare Metadaten sowie Original- und gegebenenfalls
-Volltext-URL übergeben. Bereits vorhandene DOI-Einträge werden wiederverwendet.
-Geschützte PDFs werden weder heruntergeladen noch kopiert; ihre URL bleibt aber
-als Nachweis verfügbar.
+Einlesen lassen sich BibTeX und Exporte aus archive-tracer, ausgeben BibTeX, CSV
+und GEDCOM.
 
-### Im Projekt weiterarbeiten
+### Personen: Artikel, Netz, Zeit, Karte und Entdeckungen
 
-- Legen Sie Aufgaben und Forschungsfragen im Workspace ab.
-- Fügen Sie eigene Titel direkt in Zotero unter **Literatur** oder **Quellen**
-  hinzu. Die UI aktualisiert ihr Quellenregal ungefähr alle 30 Sekunden.
-- Mit **Zotero-Abgleich anfordern** markieren Sie einen sofortigen Abgleich;
-  das Plugin erledigt ihn beim nächsten Durchlauf.
+Im Reiter **Personen** nehmen Sie jemanden mit Namen oder GND-Nummer auf. Namen
+aus dem Material werden vorgeschlagen.
 
-![Aufgabenbrett eines Beispielprojekts](docs/screenshots/aufgaben.png)
+![Artikel über eine Person mit Einzelnachweisen](docs/screenshots/personen-artikel.png)
+
+- **Artikel:** Lebensdaten, Familie, Ausbildung, Mitgliedschaften, Briefwechsel,
+  Nennungen in der Presse, Fundorte der Handschriften und Literatur, zusammengesetzt
+  aus GND, Wikidata, Kalliope, correspSearch, Zeitungsportal und Ihrem Material. Jede Angabe hat einen
+  Einzelnachweis, ergänzt oder gedeutet wird nichts. Rote Namen haben noch keinen
+  Artikel, ein Klick legt ihn an.
+
+![Personennetz mit Familie, Briefen und Institutionen](docs/screenshots/personen-netz.png)
+
+Die Briefe in diesen beiden Bildern sind Testdaten.
+
+![Dasselbe Netz im Jahr 1905](docs/screenshots/personen-netz-1905.jpg)
+
+Dieses und die folgenden Bilder zeigen echte Daten aus Kalliope, GND und
+Wikidata, die Porträts stammen von Wikimedia Commons.
+
+- **Netz:** zeigt, wer mit wem verwandt war, Briefe wechselte, lernte oder
+  arbeitete. **Verbindung von … zu …** sucht den kürzesten Weg zwischen zwei
+  Personen. Der Schieberegler lässt nur die Verbindungen eines Jahres hervortreten,
+  **Abspielen** läuft durch die Jahre. Ausgabe als Bild, CSV oder GraphML für Gephi.
+- **Zeit:** Lebenslinien untereinander, mit Briefen je Jahr, Stationen, Schriften
+  und den Briefen, die zwei Personen gewechselt haben. Unter der Linie steht, wer
+  im gewählten Jahr wie alt war.
+- **Karte:** Geburts-, Wirkungs-, Schreib- und Sterbeorte. Bis zu drei Personen
+  bekommen eine Farbe, der Regler zeigt den Stand bis zu einem Jahr. Die
+  Grundkarte liegt bei und fragt keinen Kartendienst ab. Die Lage kommt aus der
+  GND; heißen mehrere Orte gleich, wird das gemeldet, und **Lage berichtigen**
+  setzt den Punkt selbst.
+- **Entdeckungen:** Wer verbindet mehrere Personen, wer war im selben Jahr am
+  selben Ort, wo klaffen Lücken im Briefwechsel, welche Angaben passen nicht
+  zusammen? Das sind Spuren zum Nachprüfen, keine Belege.
+
+![Lebenslinien mit Briefen](docs/screenshots/personen-zeit.jpg)
+![Karte der Schreib- und Wirkungsorte](docs/screenshots/personen-karte.jpg)
+
+- Menschen ohne Normdaten legen Sie von Hand an, Beziehungen mit eigenem Beleg
+  ebenso.
+
+Das Netz bildet ab, was die Verbünde verzeichnen. Eine fehlende Linie heißt
+nicht, dass es keine Beziehung gab. Je Richtung werden höchstens 300 Kalliope-
+Einträge ausgewertet; der Artikel nennt Gesamtzahl und ausgewertete Zahl.
+
+### Statistik
+
+Der Reiter **Statistik** zeigt, woraus die Arbeit besteht: Erscheinungsjahre von
+Quellen und Literatur, Stand der Prüfung, fehlende Angaben, Herkunft, häufige
+Wörter und Verfasser, Umfang und Belege je Kapitel. Ein Klick auf einen Balken
+zeigt die Titel dahinter.
+
+![Statistik eines Projekts](docs/screenshots/statistik.png)
+
+### Schreiben und zitieren
+
+![Schreibbereich mit Quellensuche an der Textstelle](docs/screenshots/schreiben.png)
+
+1. Im Reiter **Schreiben** an der gewünschten Stelle `@` tippen oder
+   **Strg+Umschalt+E** drücken.
+2. Titel suchen. Gesucht wird im Handapparat und in der ganzen
+   Zotero-Bibliothek.
+3. Mit Eingabe wählen, Seitenzahl tippen, Eingabe.
+
+Erstnennung, Kurztitel, „Ebenda“ und das Quellen- und Literaturverzeichnis
+entstehen von selbst und passen sich an, wenn Sie Text umstellen. Unter **Seite
+und Titelblatt** stehen Zitierweise, Ränder, Schrift und Titelblatt. Vor der
+Abgabe zeigt die Gliederung offene Punkte, etwa ungeprüfte Funde.
+
+| Ausgabe          | Fußnoten                            |
+| ---------------- | ----------------------------------- |
+| Word (.docx)     | echte Fußnoten unten auf der Seite  |
+| LaTeX (.zip)     | echte Fußnoten unten auf der Seite  |
+| PDF über Drucken | gesammelt als Anmerkungen am Ende   |
+
+Texte aus PaperMaker und LaTeX lassen sich einlesen. Beim Schreiben wird laufend
+gespeichert und höchstens alle zehn Minuten eine frühere Fassung zurückgelegt.
+Ist der Text auf einem anderen Gerät neuer, fragt LiteratureVault nach, statt zu
+überschreiben.
 
 ## Wo liegen meine Daten?
 
@@ -276,9 +464,11 @@ Synchronisierter Cloud-Ordner/
     Ihr Projekt/
       Literatur/
       Quellen/
+    .literaturevault/      Texte, Handapparate und frühere Fassungen
 ```
 
-Dieser Ordner enthält Projektstatus, Aufgaben und lokale Zwischenspeicher. Ihr
+Abgerufene Archivseiten liegen nur auf diesem Rechner in `.cache/` und dürfen
+jederzeit gelöscht werden. Der Projektordner enthält Projektstatus, Aufgaben und lokale Zwischenspeicher. Ihr
 Cloud-Desktop-Client übernimmt die Synchronisierung. Der mitgestartete
 `auto-sync.ps1` ist nur ein Speicher-Aktivitätsmonitor und erzeugt keine
 Git-Commits für Zotero-Dateien. Umbenennen oder Löschen von Projekten bzw.
@@ -292,6 +482,7 @@ Sammlungen geschieht bewusst nicht automatisch durch den Abgleich.
 | Oberfläche nicht erreichbar                   | `check-status.bat` ausführen; bei Bedarf `start-ui.bat` starten.                                                              |
 | Projekt erscheint nicht in Zotero              | Plugin aktivieren, Zotero neu starten, dann **Ansicht → LiteratureVault-Projekte mit Zotero synchronisieren** ausführen. |
 | Treffer fehlen oder ein Provider meldet Fehler | Provider erneut versuchen oder andere Quelle aktivieren. Ergebnisse und Fehler eines Providers blockieren die übrigen nicht.      |
+| „Die Bibliothek lässt gerade nur Browser zu“ | Die Bandseiten selbst im Browser öffnen, speichern und unter **Zeitschriften** einlesen. |
 | Keine Anhänge in GitHub                       | Das ist korrekt: Anhänge und Forschungsdaten bleiben im externen Speicher.                                                        |
 
 ## Nützliche Befehle
@@ -309,9 +500,12 @@ Sammlungen geschieht bewusst nicht automatisch durch den Abgleich.
 # Zotero-Plugin neu bauen
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build-zotero-plugin.ps1
 
-# Klassifikations- und Zotero-Verschiebe-Tests
+# Tests
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\research-classification.tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\project-classification-persistence.tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\vault-extensions.tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\research-pica.tests.ps1
+node .\tests\ui-modules.tests.mjs
 node .\tests\zotero-collection-move.tests.mjs
 ```
 
@@ -323,6 +517,8 @@ node .\tests\zotero-collection-move.tests.mjs
 | `quickstart.sh`                       | Dasselbe für macOS und Linux.                                                    |
 | `docker-compose.yml`                  | Optionaler Docker-Weg für WebDAV (`WEBDAV_BACKEND=docker`).                      |
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
+| `server/`                             | Archivabruf (freigegebene Adressen in `quellen.psd1`) und Speicher für Texte und Handapparate. |
+| `ui/assets/karte/`                    | Grundkarte aus Natural Earth (gemeinfrei), vereinfacht.                          |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |
 | `build-zotero-plugin.ps1`             | Erzeugt `dist/literaturevault-zotero.xpi`.                                   |
@@ -352,4 +548,6 @@ Speicher.
 LiteratureVault steht unter der [MIT-Lizenz](LICENSE), © 2026 Felix Staacke.
 Angaben zum Zitieren stehen in [CITATION.cff](CITATION.cff). rclone und SQLite
 sind nicht enthalten; sie werden beim ersten Start von den offiziellen Seiten
-geladen und haben eigene Lizenzen.
+geladen und haben eigene Lizenzen. Die
+Schriften Literata und Public Sans stehen unter der SIL Open Font License; die
+Lizenztexte liegen in `ui/assets/fonts/`.

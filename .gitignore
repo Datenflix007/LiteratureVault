@@ -6,6 +6,7 @@
 # Zotero attachment data must never be committed or sent to Git LFS.
 data/
 .tools/
+.cache/
 
 # Build artefacts
 dist/

@@ -1,0 +1,105 @@
+{
+ "@id": "https://d-nb.info/gnd/118891987",
+ "preferredName": "Paul Schultze-Naumburg",
+ "@type": "person",
+ "academicDegree": [
+  "Dr. h.c."
+ ],
+ "variantName": [
+  "P. Schultze-Naumburg",
+  "Paul Schultze"
+ ],
+ "dateOfBirth": "June 10, 1869",
+ "dateOfDeath": "May 19, 1949",
+ "placeOfBirth": [
+  {
+   "@id": "https://d-nb.info/gnd/7734890-4",
+   "preferredName": "Altenburg (Naumburg (Saale))"
+  }
+ ],
+ "placeOfDeath": [
+  {
+   "@id": "https://d-nb.info/gnd/4028557-1",
+   "preferredName": "Jena"
+  }
+ ],
+ "placeOfActivity": [
+  {
+   "preferredName": "München"
+  },
+  {
+   "preferredName": "Berlin"
+  },
+  {
+   "preferredName": "Saaleck (Bad Kösen)"
+  },
+  {
+   "preferredName": "Weimar"
+  }
+ ],
+ "professionOrOccupation": [
+  {
+   "preferredName": "Architekt"
+  },
+  {
+   "preferredName": "Autor"
+  },
+  {
+   "preferredName": "Maler"
+  },
+  {
+   "preferredName": "Abgeordneter"
+  }
+ ],
+ "gender": {
+  "@id": "https://d-nb.info/standards/vocab/gnd/gender#male"
+ },
+ "biographicalOrHistoricalInformation": "Buchbesitz: Aus der Bücherei Schultze-Naumburg ; Dt. Architekt, Kunsttheoretiker, Maler, Publizist, Politiker; 1886-1893 Studium der Malerei in Karlsruhe, 1894 Gründer einer Mal- und Zeichenschule in München, 1897 einer Malschule in Berlin, 1901 nach Saaleck, 1904 Mitgründer der Saalecker Werkstätten, 1930-1940 Direktor der Hochschulen für Baukunst, Bildende Künste und Handwerk in Weimar; 1932-1945 Reichstagsabgeordneter",
+ "affiliation": [
+  {
+   "@id": "https://d-nb.info/gnd/1103253840",
+   "preferredName": "Staatliche Hochschulen für Baukunst, Bildende Künste und Handwerk"
+  },
+  {
+   "@id": "https://d-nb.info/gnd/6032123-4",
+   "preferredName": "Saalecker Werkstätten"
+  }
+ ],
+ "familialRelationship": [
+  {
+   "@id": "https://d-nb.info/gnd/139909419",
+   "relationship": "Vater",
+   "preferredName": "Gustav Schultze"
+  },
+  {
+   "@id": "https://d-nb.info/gnd/1016801793",
+   "relationship": "1. Ehefrau 1893-1900",
+   "preferredName": "Ernestine Schultze-Naumburg"
+  },
+  {
+   "@id": "https://d-nb.info/gnd/1054964734",
+   "relationship": "3. Ehefrau 1922-1934",
+   "preferredName": "Margarete Frick"
+  }
+ ],
+ "sameAs": [
+  {
+   "@id": "https://de.wikipedia.org/wiki/Paul_Schultze-Naumburg",
+   "collection": {
+    "name": "Wikipedia (Deutsch)"
+   }
+  },
+  {
+   "@id": "https://www.deutsche-biographie.de/pnd118891987.html#ndbcontent",
+   "collection": {
+    "name": "Neue Deutsche Biographie (NDB)"
+   }
+  },
+  {
+   "@id": "http://www.wikidata.org/entity/Q69257",
+   "collection": {
+    "name": "Wikidata"
+   }
+  }
+ ]
+}

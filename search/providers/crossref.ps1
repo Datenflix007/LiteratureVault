@@ -25,7 +25,7 @@ function Invoke-CrossrefResearchProvider {
         $fulltext = @($links | Where-Object { "$($_.'content-type')" -like "*pdf*" } | Select-Object -First 1 | ForEach-Object { $_.URL })[0]
         $sourceUrl = $(if ($item.URL) { "$($item.URL)" } elseif ($item.DOI) { "https://doi.org/$($item.DOI)" } else { "" })
         $openAccess = if ($fulltext) { 'open' } else { 'unknown' }
-        $results += New-NormalizedResearchResult -Provider "crossref" -ProviderRecordId "$($item.DOI)" -Title "$(@($item.title)[0])" -Authors $authors -PublicationYear (Get-CrossrefYear $item) -PublicationType "$($item.type)" -Abstract "$($item.abstract)" -Keywords @($item.subject) -Language "$($item.language)" -Doi "$($item.DOI)" -Isbn @($item.ISBN) -Issn @($item.ISSN) -SourceUrl $sourceUrl -FulltextUrl "$fulltext" -OpenAccessStatus $openAccess -Publisher "$($item.publisher)"
+        $results += New-NormalizedResearchResult -Provider "crossref" -ProviderRecordId "$($item.DOI)" -Title "$(@($item.title)[0])" -Authors $authors -PublicationYear (Get-CrossrefYear $item) -PublicationType "$($item.type)" -Abstract "$($item.abstract)" -Keywords @($item.subject) -Language "$($item.language)" -Doi "$($item.DOI)" -Isbn @($item.ISBN) -Issn @($item.ISSN) -SourceUrl $sourceUrl -FulltextUrl "$fulltext" -OpenAccessStatus $openAccess -Publisher "$($item.publisher)" -PublicationTitle "$(@($item.'container-title')[0])" -Volume "$($item.volume)" -Issue "$($item.issue)" -Pages "$($item.page)" -Place "$($item.'publisher-location')"
     }
     return [PSCustomObject]@{ results = @($results); total = $total }
 }
