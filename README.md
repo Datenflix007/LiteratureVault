@@ -153,20 +153,31 @@ sinnvollen Schritt; der Vorschlag folgt festen Regeln aus dem Projektstand.
 3. **Übernehmen** legt den Titel in den Handapparat, ein Klick auf den Titel
    zeigt alle Angaben.
 
-Durchsucht werden OpenAlex, Crossref, die Deutsche Nationalbibliothek, der
-ThULB-Katalog, K10plus/GVK, die Zeitschriftendatenbank (ZDB), die Elektronische
-Zeitschriftenbibliothek (EZB) und das Deutsche Textarchiv (DTA). JSTOR, BASE,
-DDB und Europeana brauchen einen Zugang und bleiben sonst abgeschaltet.
+Alle Kataloge werden gleichzeitig gefragt, Treffer erscheinen laufend. Gleiche
+Titel aus mehreren Katalogen werden zusammengelegt.
+
+| Gruppe | Kataloge |
+| --- | --- |
+| Bibliotheken | Deutsche Nationalbibliothek, K10plus/GVK, ThULB Jena, ULB Sachsen-Anhalt, Herzogin Anna Amalia Bibliothek, UB Erfurt mit Forschungsbibliothek Gotha, hbz-Verbund, Österreichische Nationalbibliothek, swisscovery, Bibliothèque nationale de France, Open Library, ZDB, EZB |
+| Aufsätze und Forschung | OpenAlex, Crossref, Online Contents, DOAJ, DataCite, Zenodo, HAL |
+| Alte Drucke und Digitalisate | VD 17, VD 18, Deutsches Textarchiv, Internet Archive, Wikisource |
+| Fachdatenbanken | ERIC (Bildung) und arXiv (Informatik), beide anfangs abgeschaltet |
+
+JSTOR, BASE, DDB und Europeana brauchen einen Zugang. Unter **Auch hier suchen**
+öffnen sich Google Scholar, JSTOR, HathiTrust, Gallica und weitere mit Ihren
+Suchwörtern im Browser.
 
 ![Literatursuche mit Handapparat](docs/screenshots/recherche-literatur.png)
 
 ### Eine Person in Archiven suchen
 
 **Recherche → Person in Archiven** fragt mehrere Bestände gleichzeitig ab:
-Archivportal-D und Deutsche Digitale Bibliothek, EHRI, Wikidata mit
-Stolpersteinen, Europeana, den NARA-Katalog und die NSDAP-Mitgliederkartei
-(NARA A3340). Zehn weitere Datenbanken ohne freie Schnittstelle, etwa Arolsen
-Archives und invenio, werden als Link angeboten. Für schriftliche Anfragen
+Archivportal-D und Deutsche Digitale Bibliothek, Kalliope (Briefe und
+Nachlässe), Germania Sacra (Geistliche, auch Domstift Naumburg), FactGrid, EHRI,
+Wikidata mit Stolpersteinen, Wikisource, Europeana, den NARA-Katalog und die
+NSDAP-Mitgliederkartei (NARA A3340). Weitere Datenbanken ohne freie
+Schnittstelle, etwa Arolsen Archives, invenio, Landesarchiv Sachsen-Anhalt und
+das Deutsche Zeitungsportal, werden als Link angeboten. Für schriftliche Anfragen
 entsteht aus denselben Angaben ein Brief.
 
 An jedem Fund steht, was für und was gegen dieselbe Person spricht, etwa ein
@@ -305,6 +316,39 @@ PDFs werden nicht heruntergeladen.
 Einlesen lassen sich BibTeX und Exporte aus archive-tracer, ausgeben BibTeX, CSV
 und GEDCOM.
 
+### Personen, Netz und Artikel
+
+Im Reiter **Personen** nehmen Sie jemanden mit Namen oder GND-Nummer auf. Namen
+aus dem Material werden vorgeschlagen.
+
+![Artikel über eine Person mit Einzelnachweisen](docs/screenshots/personen-artikel.png)
+
+- **Artikel:** Lebensdaten, Familie, Ausbildung, Mitgliedschaften, Briefwechsel,
+  Fundorte der Handschriften und Literatur, zusammengesetzt aus GND, Wikidata,
+  Kalliope, correspSearch und Ihrem Material. Jede Angabe hat einen
+  Einzelnachweis, ergänzt oder gedeutet wird nichts. Rote Namen haben noch keinen
+  Artikel, ein Klick legt ihn an.
+![Personennetz mit Familie, Briefen und Institutionen](docs/screenshots/personen-netz.png)
+
+- **Netz:** zeigt, wer mit wem verwandt war, Briefe wechselte, lernte oder
+  arbeitete. **Verbindung von … zu …** sucht den kürzesten Weg zwischen zwei
+  Personen. Ausgabe als Bild, CSV oder GraphML für Gephi.
+- Menschen ohne Normdaten legen Sie von Hand an, Beziehungen mit eigenem Beleg
+  ebenso.
+
+Das Netz bildet ab, was die Verbünde verzeichnen. Eine fehlende Linie heißt
+nicht, dass es keine Beziehung gab. Je Richtung werden höchstens 300 Kalliope-
+Einträge ausgewertet; der Artikel nennt Gesamtzahl und ausgewertete Zahl.
+
+### Statistik
+
+Der Reiter **Statistik** zeigt, woraus die Arbeit besteht: Erscheinungsjahre von
+Quellen und Literatur, Stand der Prüfung, fehlende Angaben, Herkunft, häufige
+Wörter und Verfasser, Umfang und Belege je Kapitel. Ein Klick auf einen Balken
+zeigt die Titel dahinter.
+
+![Statistik eines Projekts](docs/screenshots/statistik.png)
+
 ### Schreiben und zitieren
 
 ![Schreibbereich mit Quellensuche an der Textstelle](docs/screenshots/schreiben.png)
@@ -392,7 +436,7 @@ node .\tests\zotero-collection-move.tests.mjs
 | `quickstart.sh`                       | Dasselbe für macOS und Linux.                                                    |
 | `docker-compose.yml`                  | Optionaler Docker-Weg für WebDAV (`WEBDAV_BACKEND=docker`).                      |
 | `vault-ui.ps1` und `ui/`            | Lokaler Server, Forschungsprojekt-UI und APIs.                                   |
-| `server/`                             | Archivabruf (nur freigegebene Adressen) und Speicher für Texte und Handapparate. |
+| `server/`                             | Archivabruf (freigegebene Adressen in `quellen.psd1`) und Speicher für Texte und Handapparate. |
 | `search/`                             | Suchdienst mit getrennten Adaptermodulen für die Provider.                      |
 | `zotero-plugin/`                      | Quellcode der Zotero-Erweiterung.                                                |
 | `build-zotero-plugin.ps1`             | Erzeugt `dist/literaturevault-zotero.xpi`.                                   |
